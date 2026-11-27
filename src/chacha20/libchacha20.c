@@ -21,7 +21,12 @@
 #define crypto_onetimeauth_poly1305_sse2_implementation       sqlite3mc_crypto_onetimeauth_poly1305_sse2_implementation
 
 #ifndef SODIUM_API
+#if defined(__GNUC__) || defined(__clang__)
+/* Internal linkage; "unused" avoids warnings for tables/functions not referenced in every configuration */
+#define SODIUM_API static __attribute__((unused))
+#else
 #define SODIUM_API static
+#endif
 #endif
 
 #define SODIUM_STATIC
