@@ -97,6 +97,7 @@ crypto_onetimeauth_poly1305_donna_final(
     return 0;
 }
 
+SODIUM_API
 struct crypto_onetimeauth_poly1305_implementation
     crypto_onetimeauth_poly1305_donna_implementation = {
         .onetimeauth = crypto_onetimeauth_poly1305_donna,

@@ -952,6 +952,7 @@ crypto_onetimeauth_poly1305_sse2(unsigned char *out, const unsigned char *m,
     return 0;
 }
 
+SODIUM_API
 struct crypto_onetimeauth_poly1305_implementation
     crypto_onetimeauth_poly1305_sse2_implementation = {
         .onetimeauth = crypto_onetimeauth_poly1305_sse2,

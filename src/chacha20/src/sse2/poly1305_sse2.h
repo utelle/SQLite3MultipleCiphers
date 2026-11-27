@@ -5,7 +5,8 @@
 
 #include "../onetimeauth_poly1305.h"
 
-extern struct crypto_onetimeauth_poly1305_implementation
+SODIUM_API
+struct crypto_onetimeauth_poly1305_implementation
     crypto_onetimeauth_poly1305_sse2_implementation;
 
 #endif /* poly1305_sse2_H */
