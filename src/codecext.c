@@ -654,6 +654,40 @@ sqlite3_rekey_v2(sqlite3* db, const char* zDbName, const void* zKey, int nKey)
     return rc;
   }
 
+  if (*sqlite3PagerBackupPtr(pPager) != NULL)
+  {
+    /*
+    ** A backup reads this database: sqlite3mcIsBackupSupported checked page size and
+    ** reserved bytes in sqlite3_backup_init only. A rekey that changes the reserved
+    ** bytes would make the backup copy pages in a layout that the target cipher
+    ** overwrites, and the backup would still report success.
+    */
+    rc = SQLITE_BUSY;
+    sqlite3ErrorWithMsg(db, rc, "Rekeying failed. The database is the source of a backup in progress.");
+    sqlite3_mutex_leave(db->mutex);
+    return rc;
+  }
+
+  /*
+  ** Run a read transaction before the write cipher changes. If a writer crashed and
+  ** left a hot journal, it is played back now, while the read and the write cipher
+  ** are both the current cipher. Otherwise sqlite3BtreeBeginTrans below would play it
+  ** back reading the journal with the old key and writing the database with the NEW
+  ** key. (Another process can still crash in the short window until the write
+  ** transaction starts; closing that would need the write transaction first.)
+  */
+  rc = sqlite3BtreeBeginTrans(pBt, 0, 0);
+  if (rc == SQLITE_OK)
+  {
+    rc = sqlite3BtreeCommit(pBt);
+  }
+  if (rc != SQLITE_OK)
+  {
+    sqlite3ErrorWithMsg(db, rc, "Rekeying failed. The database could not be read.");
+    sqlite3_mutex_leave(db->mutex);
+    return rc;
+  }
+
   if (codec == NULL || !sqlite3mcIsEncrypted(codec))
   {
     /* Database not encrypted, but key specified, therefore encrypt database */
