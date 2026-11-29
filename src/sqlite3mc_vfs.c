@@ -37,7 +37,7 @@ struct sqlite3mc_file
   sqlite3mc_file* pMainDb;     /* Main database to which this one is attached */
   Codec* codec;                /* Codec if encrypted */
   unsigned int pageNo;         /* Page number (in case of journal files) */
-  int pageSize;                /* Page size of temporary or transient database */
+  int pageSize;                /* Page size of temporary or transient database; WAL file: cached WAL page size */
   sqlite3_int64 pageNoOffset;  /* Offset of the last page number seen in the main journal */
   sqlite3_int64 checksumOffset;/* Offset of the last checksum seen in the main journal */
   int afterPage;               /* Last operation processed a page; a following */
@@ -1960,6 +1960,31 @@ static int mcReadSubJournal(sqlite3_file* pFile, const void* buffer, int count, 
 /*
 ** Read operation on WAL journal file
 */
+/*
+** Page size of the WAL file (bytes 8..11 of the WAL header), 0 if unknown.
+** The WAL page size is authoritative for the frame layout. It can differ from
+** sqlite3mcGetPageSize() while the database page size is not yet known, which
+** happens for formats that encrypt the whole page 1 (rc4, legacy AES-CBC): the
+** btree starts with the default page size and learns the real one from page 1,
+** which in WAL mode is read from the WAL. Cached in pageSize (unused for WAL files).
+*/
+static int mcWalPageSize(sqlite3mc_file* mcFile)
+{
+  if (mcFile->pageSize == 0)
+  {
+    unsigned char ac[4];
+    if (REALFILE(mcFile)->pMethods->xRead(REALFILE(mcFile), ac, 4, 8) == SQLITE_OK)
+    {
+      int walPageSize = (int) sqlite3Get4byte(ac);
+      if (MC_VALID_PAGE_SIZE(walPageSize))
+      {
+        mcFile->pageSize = walPageSize;
+      }
+    }
+  }
+  return mcFile->pageSize;
+}
+
 static int mcReadWal(sqlite3_file* pFile, const void* buffer, int count, sqlite3_int64 offset)
 {
   int rc = SQLITE_OK;
@@ -1969,10 +1994,28 @@ static int mcReadWal(sqlite3_file* pFile, const void* buffer, int count, sqlite3
   if (codec != 0 && sqlite3mcIsEncrypted(codec))
   {
     const int pageSize = sqlite3mcGetPageSize(codec);
+    const int walPageSize = mcWalPageSize(mcFile);
+    const int framePageSize = (walPageSize != 0) ? walPageSize : pageSize;
+    int decrypt = 0;
 
     /* The page data of a frame starts after the 32-byte WAL header and the 24-byte frame header */
-    if (count == pageSize && offset >= 32 + walFrameHeaderSize &&
-        (offset - 32 - walFrameHeaderSize) % (pageSize + walFrameHeaderSize) == 0)
+    if (offset >= 32 + walFrameHeaderSize &&
+        (offset - 32 - walFrameHeaderSize) % (framePageSize + walFrameHeaderSize) == 0)
+    {
+      if (count == pageSize)
+      {
+        /* Normal case; or the prefix of a larger WAL page: sqlite3WalReadFrame()
+        ** reads min(pager page size, WAL page size) bytes */
+        decrypt = 1;
+      }
+      else if (count == walPageSize && count < pageSize && sqlite3mcGetLegacyReadCipher(codec))
+      {
+        /* Whole WAL page, smaller than the assumed page size: page 1 of a format
+        ** without a plaintext header, read before the real page size is known */
+        decrypt = 2;
+      }
+    }
+    if (decrypt)
     {
       unsigned int pageNo = 0;
       unsigned char ac[4];
@@ -1993,8 +2036,19 @@ static int mcReadWal(sqlite3_file* pFile, const void* buffer, int count, sqlite3
       */
       if (pageNo != 0)
       {
-        void* bufferDecrypted = sqlite3mcCodec(codec, (char*)buffer, pageNo, 3);
-        rc = sqlite3mcGetCodecLastError(codec);
+        if (decrypt == 1)
+        {
+          void* bufferDecrypted = sqlite3mcCodec(codec, (char*)buffer, pageNo, 3);
+          rc = sqlite3mcGetCodecLastError(codec);
+        }
+        else
+        {
+          rc = sqlite3mcDecrypt(codec, pageNo, (unsigned char*) buffer, count);
+          if (rc != SQLITE_OK)
+          {
+            memset((void*) buffer, 0, count);
+          }
+        }
       }
     }
   }
@@ -2239,6 +2293,12 @@ static int mcWriteSubJournal(sqlite3_file* pFile, const void* buffer, int count,
 */
 static int mcWriteWal(sqlite3_file* pFile, const void* buffer, int count, sqlite3_int64 offset)
 {
+  sqlite3mc_file* mcFile = (sqlite3mc_file*) pFile;
+  if (offset == 0)
+  {
+    /* (Re)writing the WAL header: forget the cached WAL page size (see mcWalPageSize) */
+    mcFile->pageSize = 0;
+  }
   return REALFILE(pFile)->pMethods->xWrite(REALFILE(pFile), buffer, count, offset);
 }
 
