@@ -1750,14 +1750,16 @@ static int mcHotJournalGuard(sqlite3mc_file* mcFile, sqlite3_file* pFile)
 **
 ** A hot journal written with sync has a header with the journal magic and
 ** the number of records (nRec > 0); SQLite writes it only after the records
-** have been synced, and only then changes the database file. So the first
-** record must be complete, and with the right key its checksum matches.
-** If it does not, the key is wrong: refuse the access (SQLITE_NOTADB), so
+** have been synced, and only then changes the database file. So the records
+** counted in nRec are complete, and with the right key their checksums match.
+** If one does not, the key is wrong: refuse the access (SQLITE_NOTADB), so
 ** that the journal is kept for an attempt with the right key.
 **
 ** Journals without nRec (0xffffffff: no sync, or SQLITE_IOCAP_SAFE_APPEND)
 ** and journals that can't be examined are passed through unchanged.
 */
+#define MC_HJ_CHECK_RECORDS 8
+
 static int mcHotJournalKeyCheck(sqlite3_file* pFile, Codec* codec)
 {
   static const unsigned char journalMagic[8] = { 0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7 };
@@ -1766,8 +1768,8 @@ static int mcHotJournalKeyCheck(sqlite3_file* pFile, Codec* codec)
   unsigned char recordHead[4];
   unsigned char recordTail[4];
   unsigned char* page;
-  unsigned int nRec, cksumInit, sectorSize, pageSize, pgno, cksum;
-  int i, rc;
+  unsigned int nRec, cksumInit, sectorSize, pageSize, pgno, cksum, iRec, lockPage;
+  int i, rc, wrongKey = 0;
 
   rc = realJournal->pMethods->xRead(realJournal, header, 28, 0);
   if (rc != SQLITE_OK || memcmp(header, journalMagic, 8) != 0) return SQLITE_OK;
@@ -1778,41 +1780,61 @@ static int mcHotJournalKeyCheck(sqlite3_file* pFile, Codec* codec)
   pageSize = sqlite3Get4byte(header + 24);
   if (nRec == 0 || nRec == 0xffffffff) return SQLITE_OK;
   if (!MC_VALID_SECTOR_SIZE(sectorSize) || !MC_VALID_PAGE_SIZE(pageSize)) return SQLITE_OK;
-  if ((int) pageSize != sqlite3mcGetPageSize(codec)) return SQLITE_OK;
-
-  /* First record: page number, page content, checksum */
-  rc = realJournal->pMethods->xRead(realJournal, recordHead, 4, (sqlite3_int64) sectorSize);
-  if (rc != SQLITE_OK) return SQLITE_OK;
-  rc = realJournal->pMethods->xRead(realJournal, recordTail, 4, (sqlite3_int64) sectorSize + 4 + pageSize);
-  if (rc != SQLITE_OK) return SQLITE_OK;
-  pgno = sqlite3Get4byte(recordHead);
-  if (pgno == 0) return SQLITE_OK;
+  /*
+  ** The page size of the journal header is used (as SQLite does for the playback), even if the
+  ** pager does not know the database's page size yet (connection page size differs).
+  */
 
   page = (unsigned char*) sqlite3_malloc((int) pageSize);
   if (page == NULL) return SQLITE_NOMEM;
-  rc = realJournal->pMethods->xRead(realJournal, page, (int) pageSize, (sqlite3_int64) sectorSize + 4);
-  if (rc != SQLITE_OK)
-  {
-    sqlite3_free(page);
-    return SQLITE_OK;
-  }
 
-  /* Decrypt with the current key and compute the checksum as SQLite does (pager_cksum) */
-  sqlite3mcCodec(codec, (char*) page, pgno, 3);
-  rc = sqlite3mcGetCodecLastError(codec);
-  cksum = cksumInit;
-  for (i = (int) pageSize - 200; i > 0; i -= 200)
+  /*
+  ** Records of the first segment: page number, page content, checksum. SQLite's record
+  ** checksum only adds every 200th byte of the page (5 bytes of a 1 KiB page), so a single
+  ** record lets a wrong key pass now and then (about 1 in 2000 wrong keys with 1 KiB pages).
+  ** SQLite verifies every record before it restores it and stops at the first mismatch; all
+  ** records counted in nRec are complete. Up to MC_HJ_CHECK_RECORDS records are verified,
+  ** until a record SQLite would stop at (page number 0 or the lock-byte page).
+  */
+  lockPage = (unsigned int) WX_PAGER_MJ_PGNO(pageSize);
+  for (iRec = 0; iRec < nRec && iRec < MC_HJ_CHECK_RECORDS; ++iRec)
   {
-    cksum += page[i];
+    sqlite3_int64 recOffset = (sqlite3_int64) sectorSize + (sqlite3_int64) iRec * ((sqlite3_int64) pageSize + 8);
+    rc = realJournal->pMethods->xRead(realJournal, recordHead, 4, recOffset);
+    if (rc != SQLITE_OK) break;
+    pgno = sqlite3Get4byte(recordHead);
+    if (pgno == 0 || pgno == lockPage) break;
+    rc = realJournal->pMethods->xRead(realJournal, recordTail, 4, recOffset + 4 + pageSize);
+    if (rc != SQLITE_OK) break;
+    rc = realJournal->pMethods->xRead(realJournal, page, (int) pageSize, recOffset + 4);
+    if (rc != SQLITE_OK) break;
+
+    /* Decrypt with the current key and compute the checksum as SQLite does (pager_cksum) */
+    if ((int) pageSize == sqlite3mcGetPageSize(codec))
+    {
+      sqlite3mcCodec(codec, (char*) page, pgno, 3);
+      rc = sqlite3mcGetCodecLastError(codec);
+    }
+    else
+    {
+      rc = sqlite3mcHasReadCipher(codec) ? sqlite3mcDecrypt(codec, (int) pgno, page, (int) pageSize) : SQLITE_OK;
+    }
+    cksum = cksumInit;
+    for (i = (int) pageSize - 200; i > 0; i -= 200)
+    {
+      cksum += page[i];
+    }
+    if (rc != SQLITE_OK || cksum != sqlite3Get4byte(recordTail))
+    {
+      wrongKey = 1;
+      break;
+    }
   }
   sqlite3mcSecureZeroMemory(page, pageSize);
   sqlite3_free(page);
 
-  if (rc != SQLITE_OK || cksum != sqlite3Get4byte(recordTail))
-  {
-    return SQLITE_NOTADB;
-  }
-  return SQLITE_OK;
+  /* A record that can't be read: leave the decision to SQLite */
+  return (wrongKey) ? SQLITE_NOTADB : SQLITE_OK;
 }
 
 /*
