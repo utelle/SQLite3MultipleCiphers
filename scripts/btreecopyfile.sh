@@ -14,8 +14,46 @@ die() {
     exit 2
 }
 
+# Patch stages are applied one after the other to a working copy of the input.
+# Each stage must change exactly the expected number of places (diff hunks);
+# otherwise the upstream source has changed and the patch needs to be reviewed.
+WORKDIR="$(mktemp -d)" || die "cannot create temporary directory"
+trap 'rm -rf "$WORKDIR"' EXIT
+CUR="$WORKDIR/cur"
+NEXT="$WORKDIR/next"
+NSTAGE=0
+NFAIL=0
+
+# stage NAME EXPECTED COMMAND [ARGS...]
+#   Run COMMAND on the current text (stdin -> stdout) and check the number
+#   of changed places. All failing stages are reported before exiting.
+stage() {
+  _name="$1"; _expect="$2"; shift 2
+  NSTAGE=$((NSTAGE + 1))
+  "$@" < "$CUR" > "$NEXT" || die "stage $NSTAGE ($_name): command failed"
+  _hits=$(diff "$CUR" "$NEXT" | grep -c '^[0-9]')
+  if [ "$_hits" -ne "$_expect" ]; then
+    echo "[-] stage $NSTAGE ($_name): expected $_expect change(s), found $_hits" >&2
+    NFAIL=$((NFAIL + 1))
+  fi
+  mv "$NEXT" "$CUR" || die "cannot update working copy"
+}
+
+
 VERSION="$(sed -n 's/^#define SQLITE_VERSION[^"]*"\([0-9]\+\.[0-9]\+\.[0-9]\+\)"$/\1/p' "$INPUT")"
 [ -z "$VERSION" ] && die "cannot find SQLite3 version (is '$INPUT' a valid amalgamation?)"
+
+# Extract the function sqlite3BtreeCopyFile from the amalgamation
+sed -n '/^SQLITE_PRIVATE .*int sqlite3BtreeCopyFile([^;]*$/,/^}$/p' "$INPUT" > "$CUR" || die "cannot read '$INPUT'"
+[ -s "$CUR" ] || die "function sqlite3BtreeCopyFile not found in '$INPUT'"
+[ "$(tail -n 1 "$CUR")" = "}" ] || die "function sqlite3BtreeCopyFile not extracted completely"
+
+stage rename-function 1 sed 's/sqlite3BtreeCopyFile(/sqlite3mcBtreeCopyFileForRekey(Codec\* codec, /'
+stage final-cipher-before-finish 1 sed '/^  rc = sqlite3_backup_finish(\&b);/i \  /\* Set read/write ciphers according to return code from backup \*/\n  b.rc = sqlite3mcRekeySetFinalCipher(b.rc, codec);\n'
+
+if [ "$NFAIL" -ne 0 ]; then
+  die "$NFAIL of $NSTAGE patch stage(s) did not apply as expected; no output written"
+fi
 
 cat <<EOF
 /*
@@ -49,7 +87,5 @@ cat <<EOF
 static int sqlite3mcRekeySetFinalCipher(int, Codec*);
 
 EOF
-sed -n '/^SQLITE_PRIVATE .*int sqlite3BtreeCopyFile([^;]*$/,/^}$/p' "$INPUT" \
-    | sed 's/sqlite3BtreeCopyFile(/sqlite3mcBtreeCopyFileForRekey(Codec\* codec, /' \
-    | sed '/^  rc = sqlite3_backup_finish(\&b);/i \  /\* Set read/write ciphers according to return code from backup \*/\n  b.rc = sqlite3mcRekeySetFinalCipher(b.rc, codec);\n' \
-    | grep "^" || die "Error generating btreecopyfile.c"
+# Remove trailing blanks (the SQLite sources contain a number of lines with trailing blanks)
+sed 's/[[:blank:]]*$//' "$CUR"
