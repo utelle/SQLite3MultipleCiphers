@@ -25,7 +25,17 @@
 #  pragma GCC pop_options
 #endif
 
-static const crypto_stream_chacha20_implementation* sodium_chacha20_implementation = NULL;
+/*
+** Never NULL: the reference implementation is the default until
+** crypto_stream_chacha20_pick_best_implementation() has run. The selection is
+** lazy and not synchronised with the readers (sqlite3mcChaCha20HwAccelerated()
+** and chacha20_xor() take no lock); on CPUs with weak memory ordering
+** (AArch64, POWER) another thread can observe gChaCha20HwAccelSelected > 0
+** before the store to this pointer. All implementations compute the same
+** result, so a stale value is harmless, whereas a stale NULL would crash.
+*/
+static const crypto_stream_chacha20_implementation* sodium_chacha20_implementation =
+  &crypto_stream_chacha20_ref_implementation;
 
 int
 crypto_stream_chacha20_xor_ic(unsigned char *c, const unsigned char *m,
