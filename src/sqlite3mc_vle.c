@@ -271,6 +271,8 @@ vle_getValueBytes(sqlite3_value* val, const unsigned char** p, int* len)
     *len = sqlite3_value_bytes(val);
     *p = (const unsigned char*) sqlite3_value_blob(val);
     if (*p == NULL && *len > 0) return SQLITE_NOMEM;
+    /* An empty BLOB yields NULL; never hand a NULL pointer on (memcpy etc. must not get NULL, even for length 0) */
+    if (*p == NULL) *p = (const unsigned char*) "";
   }
   return SQLITE_OK;
 }
@@ -335,6 +337,17 @@ vle_getScope(sqlite3_value* argv, int strict, const unsigned char** scope, int* 
   }
   if (*scopeLen == 0 || *scope == NULL)
   {
+    if (!strict)
+    {
+      /*
+      ** Format 1 as written by release 2.6.x: the default scope was never
+      ** applied there (it tested the pointer scopeLen, not its value), so a
+      ** missing, empty or non-TEXT/BLOB scope is the empty string.
+      */
+      *scope = (const unsigned char*) "";
+      *scopeLen = 0;
+      return SQLITE_OK;
+    }
     *scopeLen = (int) strlen(VLE_DEFAULT_SCOPE);
     *scope = (const unsigned char*) VLE_DEFAULT_SCOPE;
   }

@@ -51,7 +51,9 @@
 #if !defined(SQLITE3MC_AES_NO_VPAES) && !defined(SQLITE3MC_AES_HARDWARE_ONLY)
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
 #define VPAES_BACKEND_SSSE3 1
-#elif defined(__aarch64__) || defined(_M_ARM64)
+#elif (defined(__aarch64__) && !defined(__AARCH64EB__)) || defined(_M_ARM64)
+/* Little-endian only: the constant tables and round keys are 32-bit words
+** loaded with byte loads (vld1q_u8); on aarch64_be the byte order is wrong. */
 #define VPAES_BACKEND_NEON 1
 #elif defined(__wasm_simd128__)
 #define VPAES_BACKEND_WASM 1

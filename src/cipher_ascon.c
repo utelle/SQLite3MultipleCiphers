@@ -293,8 +293,9 @@ DecryptPageAscon128Cipher(void* cipher, int page, unsigned char* data, int len, 
       SQLITE3MC_DEBUG_HEX("decrypt data+00:", data, 16);
       SQLITE3MC_DEBUG_HEX("decrypt data+24:", data + 24, 16);
       SQLITE3MC_DEBUG_HEX("decrypt data+n:", data + n, 16);
-      SQLITE3MC_DEBUG_HEX("decrypt tag r:", data + n + PAGE_NONCE_LEN_ASCON128, PAGE_TAG_LEN_ASCON128);
-      SQLITE3MC_DEBUG_HEX("decrypt tag c:", tag, PAGE_TAG_LEN_ASCON128);
+      /* The stored tag is at data + n, the nonce follows it; the computed tag is internal to ascon_aead_decrypt */
+      SQLITE3MC_DEBUG_HEX("decrypt tag r:", data + n, PAGE_TAG_LEN_ASCON128);
+      SQLITE3MC_DEBUG_HEX("decrypt nonce:", data + n + PAGE_TAG_LEN_ASCON128, PAGE_NONCE_LEN_ASCON128);
       /* Bad MAC */
       rc = (page == 1) ? SQLITE_NOTADB : SQLITE_CORRUPT;
     }

@@ -700,7 +700,8 @@ sqlite3_rekey_v2(sqlite3* db, const char* zDbName, const void* zKey, int nKey)
   int usesWal = 0;
   int codecAllocated = 0;
   int rc = SQLITE_ERROR;
-  char* err = NULL;
+  const char* err = NULL;   /* static error message (string literal) */
+  char* errVacuum = NULL;   /* error message allocated by the VACUUM (sqlite3DbMalloc) */
   int btreeAdjusted = 0;
   int oldSecure = 0;
   u16 oldFixed = 0;
@@ -859,7 +860,7 @@ sqlite3_rekey_v2(sqlite3* db, const char* zDbName, const void* zKey, int nKey)
           /* Use VACUUM to change the number of reserved bytes */
           sqlite3mcSetReadReserved(codec, nReserved);
           sqlite3mcSetWriteReserved(codec, nReservedWriteCipher);
-          rc = sqlite3mcRunVacuumForRekey(codec, &err, db, dbIndex, NULL, nReservedWriteCipher);
+          rc = sqlite3mcRunVacuumForRekey(codec, &errVacuum, db, dbIndex, NULL, nReservedWriteCipher);
           goto leave_rekey;
         }
       }
@@ -914,7 +915,7 @@ sqlite3_rekey_v2(sqlite3* db, const char* zDbName, const void* zKey, int nKey)
       err = NULL;
       sqlite3mcSetReadReserved(codec, nReserved);
       sqlite3mcSetWriteReserved(codec, 0);
-      rc = sqlite3mcRunVacuumForRekey(codec, &err, db, dbIndex, NULL, 0);
+      rc = sqlite3mcRunVacuumForRekey(codec, &errVacuum, db, dbIndex, NULL, 0);
       goto leave_rekey;
     }
   }
@@ -947,7 +948,7 @@ sqlite3_rekey_v2(sqlite3* db, const char* zDbName, const void* zKey, int nKey)
           err = NULL;
           sqlite3mcSetReadReserved(codec, nReserved);
           sqlite3mcSetWriteReserved(codec, nReservedWriteCipher);
-          rc = sqlite3mcRunVacuumForRekey(codec, &err, db, dbIndex, NULL, nReservedWriteCipher);
+          rc = sqlite3mcRunVacuumForRekey(codec, &errVacuum, db, dbIndex, NULL, nReservedWriteCipher);
           goto leave_rekey;
         }
       }
@@ -1059,9 +1060,25 @@ leave_rekey:
   {
     if (err == NULL)
     {
-      err = "Rekeying failed. Operation could not be completed; original key restored.";
+      err = (errVacuum != NULL) ? errVacuum
+                                : "Rekeying failed. Operation could not be completed; original key restored.";
     }
     sqlite3ErrorWithMsg(db, rc, "%s", err);
+  }
+  /* The VACUUM error message was allocated with sqlite3DbMalloc (possibly
+  ** in a lookaside slot) and must be freed while db->mutex is held. */
+  sqlite3DbFree(db, errVacuum);
+
+  /* An OOM inside the VACUUM (e.g. in sqlite3VMPrintf of execSqlF) leaves
+  ** db->mallocFailed set: every SQLite API clears it on exit via
+  ** sqlite3ApiExit, otherwise the next statement fails with SQLITE_NOMEM
+  ** and lookaside stays disabled. */
+  if (db->mallocFailed)
+  {
+    if (rc != SQLITE_OK)
+      rc = sqlite3ApiExit(db, rc);
+    else
+      sqlite3OomClear(db);
   }
 
   sqlite3_mutex_leave(db->mutex);
