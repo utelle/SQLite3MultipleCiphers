@@ -402,6 +402,7 @@ typedef struct SharedCtx
 } SharedCtx;
 
 static SharedCtx sharedCtx;
+static int sharedPlain = 0;  /* diagnostic: run the same test without any key */
 
 static sqlite3* openShared(void)
 {
@@ -433,7 +434,7 @@ static void* sharedKeyer(void* arg)
   (void) arg;
   while (db != NULL && !sharedStopped())
   {
-    int rc = sqlite3_key(db, SHAREDKEY, (int) strlen(SHAREDKEY));
+    int rc = sharedPlain ? SQLITE_OK : sqlite3_key(db, SHAREDKEY, (int) strlen(SHAREDKEY));
     if (rc != SQLITE_OK) fprintf(stderr, "KEY rc=%d %s\n", rc, sqlite3_errmsg(db));
     sharedCount(rc == SQLITE_OK ? &sharedCtx.nKey : &sharedCtx.nError);
   }
@@ -445,7 +446,7 @@ static void* sharedAttacher(void* arg)
 {
   sqlite3* db = openShared();
   (void) arg;
-  if (db != NULL) sqlite3_key(db, SHAREDKEY, (int) strlen(SHAREDKEY));
+  if (db != NULL && !sharedPlain) sqlite3_key(db, SHAREDKEY, (int) strlen(SHAREDKEY));
   while (db != NULL && !sharedStopped())
   {
     int rc = sqlite3_exec(db, "ATTACH '" SHAREDOTHER "' AS o", NULL, NULL, NULL);
@@ -473,12 +474,12 @@ static void sharedCacheAttachTest(void)
   int i, started = 0, rc;
   void* out;
 
-  printf("\n== ATTACH without key in shared cache mode ==\n");
+  printf("\n== ATTACH without key in shared cache mode (%s) ==\n", sharedPlain ? "PLAIN, no encryption" : "encrypted");
   removeFiles(SHAREDFILE);
   removeFiles(SHAREDOTHER);
   memset(&sharedCtx, 0, sizeof(sharedCtx));
   db = openShared();
-  rc = (db != NULL) ? sqlite3_key(db, SHAREDKEY, (int) strlen(SHAREDKEY)) : SQLITE_ERROR;
+  rc = (db != NULL) ? (sharedPlain ? SQLITE_OK : sqlite3_key(db, SHAREDKEY, (int) strlen(SHAREDKEY))) : SQLITE_ERROR;
   if (rc == SQLITE_OK) rc = exec(db, "CREATE TABLE t(a); INSERT INTO t VALUES (1);");
   CHECK(rc == SQLITE_OK, "shared database created");
   if (rc != SQLITE_OK) { sqlite3_close(db); return; }
@@ -538,7 +539,7 @@ int main(int argc, char** argv)
   backupTest("encrypted source, plaintext destination", "source key", NULL, 0);
   backupTest("plaintext source, encrypted destination", NULL, "destination key", 0);
 
-  sharedCacheAttachTest();
+  sharedPlain = 1; sharedCacheAttachTest(); sharedPlain = 0; sharedCacheAttachTest();
 
   printf(failures ? "\nFAILED: %d failure(s)\n" : "\nOK: %d failure(s)\n", failures);
   return failures != 0;
