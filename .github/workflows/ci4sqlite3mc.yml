@@ -15,6 +15,7 @@ on:
 jobs:
   host_unix:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, ubuntu-24.04-arm]
         cc_compiler: [gcc, clang]

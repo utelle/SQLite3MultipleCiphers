@@ -434,6 +434,7 @@ static void* sharedKeyer(void* arg)
   while (db != NULL && !sharedStopped())
   {
     int rc = sqlite3_key(db, SHAREDKEY, (int) strlen(SHAREDKEY));
+    if (rc != SQLITE_OK) fprintf(stderr, "KEY rc=%d %s\n", rc, sqlite3_errmsg(db));
     sharedCount(rc == SQLITE_OK ? &sharedCtx.nKey : &sharedCtx.nError);
   }
   sqlite3_close(db);
@@ -455,6 +456,7 @@ static void* sharedAttacher(void* arg)
     }
     else if (rc != SQLITE_LOCKED && rc != SQLITE_BUSY)
     {
+      fprintf(stderr, "ATTACH rc=%d %s\n", rc, sqlite3_errmsg(db));
       sharedCount(&sharedCtx.nError);
     }
   }
