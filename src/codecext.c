@@ -277,7 +277,20 @@ sqlite3mcAttachShared(sqlite3* db, int nDb, const void* zKey, int nKey, int* pKe
     sqlite3BtreeEnterAll(db);
     pBt = db->aDb[nDb].pBt;
     zDbName = db->aDb[nDb].zDbSName;
-    current = (pBt != NULL && pBt->pBt != NULL && sqlite3BtreeSharable(pBt) && pBt->pBt->nRef >= 2) ? sqlite3mcGetCodec(db, zDbName) : NULL;
+    if (pBt != NULL && pBt->pBt != NULL && sqlite3BtreeSharable(pBt))
+    {
+      /* BtShared.nRef is changed by sqlite3BtreeOpen/Close of other connections under this mutex */
+      sqlite3_mutex* mutexShared = sqlite3MutexAlloc(SQLITE_MUTEX_STATIC_MAIN);
+      int nRef;
+      sqlite3_mutex_enter(mutexShared);
+      nRef = pBt->pBt->nRef;
+      sqlite3_mutex_leave(mutexShared);
+      current = (nRef >= 2) ? sqlite3mcGetCodec(db, zDbName) : NULL;
+    }
+    else
+    {
+      current = NULL;
+    }
     if (current != NULL && sqlite3mcIsEncrypted(current))
     {
       int sameKey = 0;
@@ -329,8 +342,28 @@ sqlite3mcAttachShared(sqlite3* db, int nDb, const void* zKey, int nKey, int* pKe
   return rc;
 }
 
+static int
+mcCodecAttachLocked(sqlite3* db, int nDb, const char* zPath, const void* zKey, int nKey);
+
+/*
+** The codec belongs to the (possibly shared) database file. Checking for an existing codec in
+** sqlite3mcAttachShared and installing a new one must not be interleaved with another connection
+** doing the same for the same file: all b-tree mutexes are held for the whole operation.
+*/
 SQLITE_PRIVATE int
 sqlite3mcCodecAttach(sqlite3* db, int nDb, const char* zPath, const void* zKey, int nKey)
+{
+  int rc;
+  sqlite3_mutex_enter(db->mutex);
+  sqlite3BtreeEnterAll(db);
+  rc = mcCodecAttachLocked(db, nDb, zPath, zKey, nKey);
+  sqlite3BtreeLeaveAll(db);
+  sqlite3_mutex_leave(db->mutex);
+  return rc;
+}
+
+static int
+mcCodecAttachLocked(sqlite3* db, int nDb, const char* zPath, const void* zKey, int nKey)
 {
   /* Attach a key to a database. */
   const char* zDbName = db->aDb[nDb].zDbSName;
