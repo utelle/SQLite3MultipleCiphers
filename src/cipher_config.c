@@ -1930,6 +1930,20 @@ sqlite3mcCodecQueryParameters(sqlite3* db, const char* zDb, const char* zUri, in
 
 SQLITE_PRIVATE int sqlite3mcIsEncryptionSupported(sqlite3* db, const char* zDbName);
 
+/* ATTACH: set up the codec; a reason given by the codec setup (for example a key refused because the database is shared) becomes the error message */
+static int
+mcAttachCodec(sqlite3* db, const char* zPath, const void* zKey, int nKey, char** zErrDyn)
+{
+  int rc;
+  sqlite3Error(db, SQLITE_OK);
+  rc = sqlite3mcCodecAttach(db, db->nDb - 1, zPath, zKey, nKey);
+  if (rc != SQLITE_OK && *zErrDyn == NULL && sqlite3_errcode(db) != SQLITE_OK)
+  {
+    *zErrDyn = sqlite3_mprintf("%s", sqlite3_errmsg(db));
+  }
+  return rc;
+}
+
 SQLITE_PRIVATE int
 sqlite3mcHandleAttachKey(sqlite3* db, const char* zName, const char* zPath, sqlite3_value* pKey, char** zErrDyn)
 {
@@ -1981,7 +1995,7 @@ sqlite3mcHandleAttachKey(sqlite3* db, const char* zName, const char* zPath, sqli
       }
       else
       {
-        rc = sqlite3mcCodecAttach(db, db->nDb - 1, zPath, zKey, nKey);
+        rc = mcAttachCodec(db, zPath, zKey, nKey, zErrDyn);
       }
       break;
 
@@ -1995,7 +2009,7 @@ sqlite3mcHandleAttachKey(sqlite3* db, const char* zName, const char* zPath, sqli
         {
           if (canEncrypt)
           {
-            rc = sqlite3mcCodecAttach(db, db->nDb - 1, zPath, zKey, nKey);
+            rc = mcAttachCodec(db, zPath, zKey, nKey, zErrDyn);
           }
           else
           {

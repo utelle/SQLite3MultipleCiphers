@@ -151,6 +151,19 @@ typedef struct _Codec
   int           m_lastError;
   int           m_hasKeySalt;
   unsigned char m_keySalt[KEYSALT_LENGTH];
+  /*
+  ** Identity of the key material this codec was set up with (see sqlite3mcComputeKeyId).
+  ** Only used to recognise the same key when another connection of a shared cache
+  ** attaches the same database file (sqlite3mcAttachShared). Not set after a rekey.
+  */
+  int           m_hasKeyId;
+  unsigned char m_keyId[32];
+  /*
+  ** Identity of the key material a codec copied for ATTACH without KEY was derived from
+  ** (the main database's codec). It is not used for key checks of the attached file itself.
+  */
+  int           m_hasParentKeyId;
+  unsigned char m_parentKeyId[32];
 } Codec;
 
 #define CIPHER_PARAMS_SENTINEL  { "", 0, 0, 0, 0, 0, NULL, NULL }
@@ -167,6 +180,10 @@ SQLITE_PRIVATE int sqlite3mcCodecInit(Codec* codec);
 SQLITE_PRIVATE void sqlite3mcCodecTerm(Codec* codec);
 
 SQLITE_PRIVATE void sqlite3mcClearKeySalt(Codec* codec);
+
+SQLITE_PRIVATE int sqlite3mcComputeKeyId(sqlite3* db, const void* zKey, int nKey, int hasKeySalt, const unsigned char* keySalt, unsigned char* keyId);
+
+SQLITE_PRIVATE void sqlite3mcConsumeKeyConfig(sqlite3* db);
 
 SQLITE_PRIVATE int sqlite3mcCodecSetup(Codec* codec, int cipherType, char* userPassword, int passwordLength);
 

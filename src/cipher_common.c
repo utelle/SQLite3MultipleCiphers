@@ -253,6 +253,78 @@ sqlite3mcGetCipherParams(sqlite3* db, const char* cipherName)
   return cipherParamTable;
 }
 
+/* Cipher scheme the next key operation will use, without consuming the transient setting */
+static int
+mcPeekCipherType(sqlite3* db)
+{
+  CodecParameter* codecParams = (db != NULL) ? sqlite3mcGetCodecParams(db) : globalCodecParameterTable;
+  CipherParams* param = (codecParams != NULL) ? codecParams[0].m_params : commonParams;
+  for (; param->m_name[0] != 0; ++param)
+  {
+    if (sqlite3_stricmp("cipher", param->m_name) == 0) return param->m_value;
+  }
+  return CODEC_TYPE_UNKNOWN;
+}
+
+static void
+mcKeyIdPutInt(sha256_ctx* ctx, int value)
+{
+  unsigned char b[4];
+  b[0] = (unsigned char) (value >> 24); b[1] = (unsigned char) (value >> 16);
+  b[2] = (unsigned char) (value >> 8);  b[3] = (unsigned char) value;
+  sha256_update(ctx, b, 4);
+}
+
+/*
+** Identity of the key material a key operation would set up: cipher scheme, the
+** (possibly transient) values of all its parameters, the explicit key salt and the key.
+** hmac_check is not part of it: it does not change the derived key.
+** The parameters are only read, not consumed. Returns 0 if no identity can be computed.
+*/
+SQLITE_PRIVATE int
+sqlite3mcComputeKeyId(sqlite3* db, const void* zKey, int nKey, int hasKeySalt, const unsigned char* keySalt, unsigned char* keyId)
+{
+  sha256_ctx ctx;
+  CipherParams* param;
+  int cipherType = mcPeekCipherType(db);
+  if (cipherType <= CODEC_TYPE_UNKNOWN || cipherType > globalCipherCount) return 0;
+  param = sqlite3mcGetCipherParams(db, globalCodecDescriptorTable[cipherType - 1].m_name);
+  if (param == NULL) return 0;
+  sha256_init(&ctx);
+  sha256_update(&ctx, (const unsigned char*) "sqlite3mc-keyid-1", 17);
+  mcKeyIdPutInt(&ctx, cipherType);
+  for (; param->m_name[0] != 0; ++param)
+  {
+    sha256_update(&ctx, (const unsigned char*) param->m_name, (unsigned int) strlen(param->m_name) + 1);
+    mcKeyIdPutInt(&ctx, param->m_value);
+  }
+  mcKeyIdPutInt(&ctx, hasKeySalt);
+  if (hasKeySalt) sha256_update(&ctx, keySalt, KEYSALT_LENGTH);
+  mcKeyIdPutInt(&ctx, nKey);
+  sha256_update(&ctx, (const unsigned char*) zKey, (unsigned int) nKey);
+  sha256_final(&ctx, keyId);
+  sqlite3mcSecureZeroMemory(&ctx, sizeof(ctx));
+  return 1;
+}
+
+/*
+** Consume the transient cipher configuration as a key setup would do
+** (sqlite3mcGetCipherType and the cipher's parameters).
+*/
+SQLITE_PRIVATE void
+sqlite3mcConsumeKeyConfig(sqlite3* db)
+{
+  int cipherType = sqlite3mcGetCipherType(db);
+  if (cipherType > CODEC_TYPE_UNKNOWN && cipherType <= globalCipherCount)
+  {
+    CipherParams* param = sqlite3mcGetCipherParams(db, globalCodecDescriptorTable[cipherType - 1].m_name);
+    for (; param != NULL && param->m_name[0] != 0; ++param)
+    {
+      param->m_value = param->m_default;
+    }
+  }
+}
+
 SQLITE_PRIVATE int
 sqlite3mcCodecInit(Codec* codec)
 {
@@ -289,6 +361,10 @@ sqlite3mcCodecInit(Codec* codec)
     codec->m_lastError = SQLITE_OK;
     codec->m_hasKeySalt = 0;
     memset(codec->m_keySalt, 0, sizeof(codec->m_keySalt));
+    codec->m_hasKeyId = 0;
+    memset(codec->m_keyId, 0, sizeof(codec->m_keyId));
+    codec->m_hasParentKeyId = 0;
+    memset(codec->m_parentKeyId, 0, sizeof(codec->m_parentKeyId));
   }
   else
   {
@@ -661,6 +737,19 @@ sqlite3mcCodecCopy(Codec* codec, Codec* other)
   codec->m_btShared = other->m_btShared;
 
   codec->m_lastError = SQLITE_OK;
+
+  /* The copy is used for another database file: remember which key material it came from */
+  codec->m_hasKeyId = 0;
+  if (other->m_hasKeyId)
+  {
+    codec->m_hasParentKeyId = 1;
+    memcpy(codec->m_parentKeyId, other->m_keyId, sizeof(codec->m_parentKeyId));
+  }
+  else
+  {
+    codec->m_hasParentKeyId = other->m_hasParentKeyId;
+    memcpy(codec->m_parentKeyId, other->m_parentKeyId, sizeof(codec->m_parentKeyId));
+  }
 
   return rc;
 }

@@ -225,14 +225,126 @@ mcRestoreBtree(Btree* pBt, int nPageSize, int nReserved, u16 btsFixed, int secur
   return rc;
 }
 
+/*
+** Explicit key salt (PRAGMA cipher_salt or URI parameter cipher_salt), as used by sqlite3mcCodecAttach.
+*/
+static int
+mcGetExplicitKeySalt(sqlite3* db, const char* dbFileName, unsigned char* keySalt)
+{
+  if (dbFileName != NULL)
+  {
+    const unsigned char* cipherSalt = (const unsigned char*) sqlite3_get_clientdata(db, "sqlite3mc_cipher_salt");
+    if (cipherSalt == NULL)
+    {
+      cipherSalt = (const unsigned char*) sqlite3_uri_parameter(dbFileName, "cipher_salt");
+    }
+    if ((cipherSalt != NULL) && (strlen((const char*)cipherSalt) >= 2 * KEYSALT_LENGTH) && sqlite3mcIsHexKey(cipherSalt, 2 * KEYSALT_LENGTH))
+    {
+      sqlite3mcConvertHex2Bin(cipherSalt, 2 * KEYSALT_LENGTH, keySalt);
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/*
+** The codec belongs to the database file (like the pager and the page cache): with shared
+** cache, all connections using the file share it. A key operation (ATTACH ... KEY, sqlite3_key,
+** key in the URI) of another connection on a file that already has an encrypted codec must not
+** replace it: the other connection's transaction would fail (the page cache is discarded), and
+** with a different key all its later reads would fail (SQLITE_NOTADB).
+**
+** - No key given (the key of the main database would be inherited), or the same key material
+**   as the codec in use: keep the codec (*pKeep = 1).
+** - A different key, or a codec whose key is not known: refused (SQLITE_BUSY while a
+**   transaction is open on the shared b-tree, otherwise SQLITE_ERROR). The key of a database
+**   in use by another connection can only be changed with rekey.
+** - The file is not in use by another connection (this includes retrying a key on one's own
+**   connection), or has no encrypted codec yet: *pKeep = 0, the caller sets up the codec.
+*/
+static int
+sqlite3mcAttachShared(sqlite3* db, int nDb, const void* zKey, int nKey, int* pKeep)
+{
+  int rc = SQLITE_OK;
+  *pKeep = 0;
+#ifndef SQLITE_OMIT_SHARED_CACHE
+  if (nKey > 0 && nDb >= 0 && nDb != 1)
+  {
+    Btree* pBt;
+    const char* zDbName;
+    Codec* current;
+    sqlite3_mutex_enter(db->mutex);
+    sqlite3BtreeEnterAll(db);
+    pBt = db->aDb[nDb].pBt;
+    zDbName = db->aDb[nDb].zDbSName;
+    current = (pBt != NULL && pBt->pBt != NULL && sqlite3BtreeSharable(pBt) && pBt->pBt->nRef >= 2) ? sqlite3mcGetCodec(db, zDbName) : NULL;
+    if (current != NULL && sqlite3mcIsEncrypted(current))
+    {
+      int sameKey = 0;
+      if (zKey == NULL)
+      {
+        /* No key given: use the codec of the shared b-tree */
+        sameKey = 1;
+      }
+      else if (current->m_hasKeyId || current->m_hasParentKeyId)
+      {
+        unsigned char keyId[32];
+        unsigned char keySalt[KEYSALT_LENGTH];
+        const char* dbFileName = sqlite3_db_filename(db, zDbName);
+        /* Apply the URI configuration of an attached database first, as sqlite3mcCodecAttach does */
+        if (nDb == 0 || sqlite3mcConfigureFromUri(db, dbFileName, 0) == SQLITE_OK)
+        {
+          int hasKeySalt = mcGetExplicitKeySalt(db, dbFileName, keySalt);
+          if (sqlite3mcComputeKeyId(db, zKey, nKey, hasKeySalt, keySalt, keyId))
+          {
+            sameKey = (current->m_hasKeyId && memcmp(keyId, current->m_keyId, sizeof(keyId)) == 0) ||
+                      (current->m_hasParentKeyId && memcmp(keyId, current->m_parentKeyId, sizeof(keyId)) == 0);
+          }
+        }
+        sqlite3mcSecureZeroMemory(keyId, sizeof(keyId));
+        sqlite3mcSecureZeroMemory(keySalt, sizeof(keySalt));
+      }
+      sqlite3mcConsumeKeyConfig(db);
+      if (sameKey)
+      {
+        *pKeep = 1;
+      }
+      else if (pBt->pBt->inTransaction != TRANS_NONE)
+      {
+        rc = SQLITE_BUSY;
+        sqlite3ErrorWithMsg(db, rc, "Setting key failed for '%s': the database is shared with another connection that has a transaction active.", zDbName);
+      }
+      else
+      {
+        rc = SQLITE_ERROR;
+        sqlite3ErrorWithMsg(db, rc, "Setting key failed for '%s': the database is already in use by another connection with a different key.", zDbName);
+      }
+    }
+    sqlite3BtreeLeaveAll(db);
+    sqlite3_mutex_leave(db->mutex);
+  }
+#else
+  (void) db; (void) nDb; (void) zKey; (void) nKey;
+#endif /* SQLITE_OMIT_SHARED_CACHE */
+  return rc;
+}
+
 SQLITE_PRIVATE int
 sqlite3mcCodecAttach(sqlite3* db, int nDb, const char* zPath, const void* zKey, int nKey)
 {
   /* Attach a key to a database. */
   const char* zDbName = db->aDb[nDb].zDbSName;
   const char* dbFileName = sqlite3_db_filename(db, zDbName);
-  Codec* codec = (Codec*) sqlite3_malloc(sizeof(Codec));
-  int rc = (codec != NULL) ? sqlite3mcCodecInit(codec) : SQLITE_NOMEM;
+  int keep = 0;
+  Codec* codec;
+  int rc = sqlite3mcAttachShared(db, nDb, zKey, nKey, &keep);
+  if (rc != SQLITE_OK || keep)
+  {
+    /* The file is in use by another connection: keep its codec (or refuse the key) */
+    return rc;
+  }
+  codec = (Codec*) sqlite3_malloc(sizeof(Codec));
+  rc = (codec != NULL) ? sqlite3mcCodecInit(codec) : SQLITE_NOMEM;
   if (rc != SQLITE_OK)
   {
     /* Unable to allocate memory for the codec base structure */
@@ -322,6 +434,8 @@ sqlite3mcCodecAttach(sqlite3* db, int nDb, const char* zPath, const void* zKey, 
     }
     if (rc == SQLITE_OK)
     {
+      /* Remember the identity of the key material (see sqlite3mcAttachShared) */
+      codec->m_hasKeyId = sqlite3mcComputeKeyId(db, zKey, nKey, codec->m_hasKeySalt, codec->m_keySalt, codec->m_keyId);
       /* Key specified, setup encryption key for database */
       sqlite3mcSetBtree(codec, db->aDb[nDb].pBt);
       rc = sqlite3mcCodecSetup(codec, sqlite3mcGetCipherType(db), (char*) zKey, nKey);
@@ -443,10 +557,15 @@ sqlite3_key_v2(sqlite3* db, const char* zDbName, const void* zKey, int nKey)
         sqlite3ErrorWithMsg(db, rc, "Setting key failed for '%s'. The key can not be set while a transaction is active.", (zDbName) ? zDbName : "main");
         goto leave_key;
       }
+      sqlite3Error(db, SQLITE_OK);
       rc = sqlite3mcCodecAttach(db, dbIndex, dbFileName, zKey, nKey);
       if (rc != SQLITE_OK)
       {
-        sqlite3ErrorWithMsg(db, rc, "Setting key failed for '%s'.", (zDbName) ? zDbName : "main");
+        /* Keep a more specific message, for example if the key was refused because the database is shared */
+        if (sqlite3_errcode(db) == SQLITE_OK)
+        {
+          sqlite3ErrorWithMsg(db, rc, "Setting key failed for '%s'.", (zDbName) ? zDbName : "main");
+        }
         if (dbIndex == 0)
         {
           if (sqlite3_errcode(db) == SQLITE_OK)
@@ -526,6 +645,9 @@ sqlite3mcRekeySetFinalCipher(int rc, Codec* codec)
   int ret = SQLITE_OK;
   if (rc == SQLITE_OK || rc == SQLITE_DONE)
   {
+    /* The database was rewritten with the new key: it is no longer the key set by sqlite3_key */
+    codec->m_hasKeyId = 0;
+    codec->m_hasParentKeyId = 0;
     /* Set read key equal to write key if necessary */
     if (sqlite3mcHasWriteCipher(codec))
     {
