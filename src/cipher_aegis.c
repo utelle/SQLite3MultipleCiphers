@@ -21,6 +21,23 @@
 ** - mcost     : amount of memory in kB for key derivation with Argon2
 ** - pcost     : parallelism, number of threads for key derivation with Argon2
 ** - algorithm : AEGIS variant to be used for page encryption
+** - revision : format revision (0 or 1, default 0), see below
+**
+** Parameter revision (format revision, default 0):
+**   0 - original format: the additional data (AD) of every page is empty. On page 1
+**       the unencrypted header bytes (bytes 16..23 of the database header, or all
+**       bytes up to plaintext_header_size) are not authenticated.
+**   1 - as revision 0, but page 1 is sealed with AD = the unencrypted header bytes
+**       behind the key salt, that is the file bytes 16 .. offset-1 as stored (as for
+**       cipher aes256gcm). So e.g. the file format numbers (bytes 18/19, WAL mode)
+**       or, with a plaintext header, user_version can not be modified unnoticed.
+**       All other pages are unchanged (empty AD; the page number is part of the
+**       one-time key).
+**   The revision is not recorded in the database file: it must be configured
+**   whenever a database written with revision 1 is opened (as for SQLCipher's
+**   "legacy"); with the wrong setting page 1 fails to authenticate ("file is not
+**   a database"). A database is converted by rekeying it with the new setting,
+**   e.g. PRAGMA key='...'; PRAGMA revision=1; PRAGMA rekey='...';
 */
 
 #define AEGIS_ALGORITHM_128L  1
@@ -107,6 +124,7 @@ SQLITE_PRIVATE CipherParams mcAegisParams[] =
   { "pcost",                 AEGIS_PCOST_DEFAULT,     AEGIS_PCOST_DEFAULT,     ARGON2_MIN_LANES,    ARGON2_MAX_LANES},
   { "algorithm",             AEGIS_ALGORITHM_DEFAULT, AEGIS_ALGORITHM_DEFAULT, AEGIS_ALGORITHM_MIN, AEGIS_ALGORITHM_MAX, CIPHER_PARAM_FLAG_NAMED_PRAGMA, mcAegisAlgorithmAliases, NULL },
   { "plaintext_header_size", 0,                       0,                       0, 100 /* restrict to db header size */ },
+  { "revision",              0,                       0,                       0, 1 },
   CIPHER_PARAMS_SENTINEL
 };
 
@@ -140,6 +158,7 @@ typedef struct _aegisCipher
   int     m_argon2Pcost;
   int     m_aegisAlgorithm;
   int     m_plaintextHeaderSize;
+  int     m_revision;
   int     m_keyLength;
   int     m_nonceLength;
   uint8_t m_key[KEYLENGTH_AEGIS_MAX];
@@ -175,6 +194,7 @@ AllocateAegisCipher(sqlite3* db)
       aegisCipher->m_nonceLength = PAGE_NONCE_LEN_AEGIS_256;
     }
     aegisCipher->m_plaintextHeaderSize = sqlite3mcGetCipherParameter(cipherParams, "plaintext_header_size");
+    aegisCipher->m_revision = sqlite3mcGetCipherParameter(cipherParams, "revision");
   }
   return aegisCipher;
 }
@@ -199,6 +219,7 @@ CloneAegisCipher(void* cipherTo, void* cipherFrom)
 
   aegisCipherTo->m_aegisAlgorithm = aegisCipherFrom->m_aegisAlgorithm;
   aegisCipherTo->m_plaintextHeaderSize = aegisCipherFrom->m_plaintextHeaderSize;
+  aegisCipherTo->m_revision = aegisCipherFrom->m_revision;
   aegisCipherTo->m_keyLength = aegisCipherFrom->m_keyLength;
   aegisCipherTo->m_nonceLength = aegisCipherFrom->m_nonceLength;
 
@@ -298,6 +319,8 @@ EncryptPageAegisCipher(void* cipher, int page, unsigned char* data, int len, int
   /* Generate one-time keys */
   uint8_t otk[OTK_LEN_MAX_AEGIS];
   int offset = 0;
+  const uint8_t* ad = NULL;
+  int adLen = 0;
   memset(otk, 0, OTK_LEN_MAX_AEGIS);
 
   /* Check whether a plaintext header should be used */
@@ -321,6 +344,16 @@ EncryptPageAegisCipher(void* cipher, int page, unsigned char* data, int len, int
     return SQLITE_CORRUPT;
   }
 
+  /*
+  ** revision=1: on page 1 the AD is the unencrypted header bytes behind the key salt,
+  ** data[SALTLENGTH_AEGIS .. offset), as they will be stored in the file
+  */
+  if (aegisCipher->m_revision && offset > SALTLENGTH_AEGIS)
+  {
+    ad = data + SALTLENGTH_AEGIS;
+    adLen = offset - SALTLENGTH_AEGIS;
+  }
+
   /* Encrypt and authenticate */
 
   /* Generate nonce */
@@ -331,7 +364,7 @@ EncryptPageAegisCipher(void* cipher, int page, unsigned char* data, int len, int
   mcAegisCryptFunctions[aegisCipher->m_aegisAlgorithm].encrypt(
     data + offset, data + n, PAGE_TAG_LEN_AEGIS,
     data + offset, mlen - offset, 
-    NULL, 0, otk + aegisCipher->m_keyLength, otk);
+    (adLen > 0) ? ad : NULL, (size_t) adLen, otk + aegisCipher->m_keyLength, otk);
     
   if (page == 1 && usePlaintextHeader == 0)
   {
@@ -404,7 +437,10 @@ DecryptPageAegisCipher(void* cipher, int page, unsigned char* data, int len, int
               data + offset,
               data + offset, clen - offset,
               data + n, PAGE_TAG_LEN_AEGIS,
-              NULL, 0, otk + aegisCipher->m_keyLength, otk);
+              /* revision=1: page 1 AD = unencrypted header bytes behind the key salt */
+              (aegisCipher->m_revision && offset > SALTLENGTH_AEGIS) ? data + SALTLENGTH_AEGIS : NULL,
+              (aegisCipher->m_revision && offset > SALTLENGTH_AEGIS) ? (size_t) (offset - SALTLENGTH_AEGIS) : 0,
+              otk + aegisCipher->m_keyLength, otk);
     if (tagOk != 0)
     {
       SQLITE3MC_DEBUG_LOG("decrypt: codec=%p page=%d\n", aegisCipher, page);

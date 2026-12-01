@@ -17,7 +17,12 @@
 /*
 ** Configuration parameters for "ascon128a"
 **
-** - kdf_iter : number of iterations for key derivation
+** - kdf_iter   : number of iterations for key derivation
+** - revision   : format revision (0 or 1, default 0; see the description in cipher_aegis.c:
+**                with revision 1 page 1 is sealed with the unencrypted header bytes
+**                behind the key salt as additional data, all other pages are unchanged;
+**                the setting is not recorded in the file and must be configured when such
+**                a database is opened; rekey with revision=1 converts a database)
 */
 
 #define ASCON128_KDF_ITER_DEFAULT 64007
@@ -36,6 +41,7 @@ SQLITE_PRIVATE CipherParams mcAscon128Params[] =
 {
   { "kdf_iter",              ASCON128_KDF_ITER_DEFAULT, ASCON128_KDF_ITER_DEFAULT, 1, 0x7fffffff },
   { "plaintext_header_size", 0,                         0,                         0, 100 /* restrict to db header size */ },
+  { "revision",              0,                         0,                         0, 1 },
   CIPHER_PARAMS_SENTINEL
 };
 
@@ -49,6 +55,7 @@ typedef struct _ascon128Cipher
 {
   int     m_kdfIter;
   int     m_plaintextHeaderSize;
+  int     m_revision;
   int     m_keyLength;
   uint8_t m_key[KEYLENGTH_ASCON128];
   uint8_t m_salt[SALTLENGTH_ASCON128];
@@ -70,6 +77,7 @@ AllocateAscon128Cipher(sqlite3* db)
     CipherParams* cipherParams = sqlite3mcGetCipherParams(db, CIPHER_NAME_ASCON128);
     ascon128Cipher->m_kdfIter = sqlite3mcGetCipherParameter(cipherParams, "kdf_iter");
     ascon128Cipher->m_plaintextHeaderSize = sqlite3mcGetCipherParameter(cipherParams, "plaintext_header_size");
+    ascon128Cipher->m_revision = sqlite3mcGetCipherParameter(cipherParams, "revision");
   }
   return ascon128Cipher;
 }
@@ -89,6 +97,7 @@ CloneAscon128Cipher(void* cipherTo, void* cipherFrom)
   Ascon128Cipher* ascon128CipherFrom = (Ascon128Cipher*) cipherFrom;
   ascon128CipherTo->m_kdfIter = ascon128CipherFrom->m_kdfIter;
   ascon128CipherTo->m_plaintextHeaderSize = ascon128CipherFrom->m_plaintextHeaderSize;
+  ascon128CipherTo->m_revision = ascon128CipherFrom->m_revision;
   ascon128CipherTo->m_keyLength = ascon128CipherFrom->m_keyLength;
   memcpy(ascon128CipherTo->m_key, ascon128CipherFrom->m_key, KEYLENGTH_ASCON128);
   memcpy(ascon128CipherTo->m_salt, ascon128CipherFrom->m_salt, SALTLENGTH_ASCON128);
@@ -181,6 +190,8 @@ EncryptPageAscon128Cipher(void* cipher, int page, unsigned char* data, int len, 
   int n = len - nReserved;
   uint64_t mlen = n;
   int usePlaintextHeader = 0;
+  const uint8_t* ad = NULL;
+  int adLen = 0;
 
   /* Generate one-time keys */
   uint8_t otk[ASCON_HASH_BYTES];
@@ -207,6 +218,16 @@ EncryptPageAscon128Cipher(void* cipher, int page, unsigned char* data, int len, 
     return SQLITE_CORRUPT;
   }
 
+  /*
+  ** revision=1: on page 1 the AD is the unencrypted header bytes behind the key salt,
+  ** data[SALTLENGTH_ASCON128 .. offset), as they will be stored in the file
+  */
+  if (ascon128Cipher->m_revision && offset > SALTLENGTH_ASCON128)
+  {
+    ad = data + SALTLENGTH_ASCON128;
+    adLen = offset - SALTLENGTH_ASCON128;
+  }
+
   /* Encrypt and authenticate */
   memset(otk, 0, ASCON_HASH_BYTES);
   /* Generate nonce */
@@ -214,7 +235,7 @@ EncryptPageAscon128Cipher(void* cipher, int page, unsigned char* data, int len, 
   AsconGenOtk(otk, ascon128Cipher->m_key, data + n + PAGE_TAG_LEN_ASCON128, page);
 
   ascon_aead_encrypt(data + offset, data + n, data + offset, mlen - offset,
-                     NULL /* ad */, 0 /* adlen*/,
+                     (adLen > 0) ? ad : NULL, (uint64_t) adLen,
                      data + n + PAGE_TAG_LEN_ASCON128, otk);
   if (page == 1 && usePlaintextHeader == 0)
   {
@@ -280,7 +301,9 @@ DecryptPageAscon128Cipher(void* cipher, int page, unsigned char* data, int len, 
 
   /* Determine MAC and decrypt */
   tagOk = ascon_aead_decrypt(data + offset, data + offset, clen - offset,
-                             NULL /* ad */, 0 /* adlen */,
+                             /* revision=1: page 1 AD = unencrypted header bytes behind the key salt */
+                             (ascon128Cipher->m_revision && offset > SALTLENGTH_ASCON128) ? data + SALTLENGTH_ASCON128 : NULL,
+                             (ascon128Cipher->m_revision && offset > SALTLENGTH_ASCON128) ? (uint64_t) (offset - SALTLENGTH_ASCON128) : 0,
                              data + n, data + n + PAGE_TAG_LEN_ASCON128, otk);
   if (hmacCheck != 0)
   {
