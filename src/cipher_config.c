@@ -18,6 +18,28 @@ sqlite3mcGetGlobalCipherCount();
 SQLITE_PRIVATE Codec*
 sqlite3mcGetCodec(sqlite3* db, const char* zDbName);
 
+/*
+** A key was requested for the main database (PRAGMA hexkey), but could not be used:
+** if the database file is left without encryption, the connection would go on reading
+** and writing it in plaintext. Fail closed as sqlite3_key_v2 does if the codec could
+** not be set up: the connection is marked unusable.
+** Returns 1 if the connection was marked unusable.
+*/
+static int
+mcKeyFailClosed(sqlite3* db, const char* zDbName)
+{
+  int dbIndex = (zDbName) ? sqlite3FindDbName(db, zDbName) : 0;
+  const char* dbFileName = sqlite3_db_filename(db, zDbName);
+  Codec* codec = sqlite3mcGetCodec(db, zDbName);
+  if (dbIndex == 0 && dbFileName != NULL && dbFileName[0] != 0 &&
+      (codec == NULL || !sqlite3mcIsEncrypted(codec)))
+  {
+    db->eOpenState = SQLITE_STATE_SICK;
+    return 1;
+  }
+  return 0;
+}
+
 SQLITE_PRIVATE void
 sqlite3mcConfigTable(sqlite3_context* context, int argc, sqlite3_value** argv)
 {
@@ -1715,12 +1737,21 @@ sqlite3mcFileControlPragma(sqlite3* db, const char* zDbName, int op, void* pArg)
         else
         {
           rc = SQLITE_NOMEM;
+          mcKeyFailClosed(db, zDbName);
         }
       }
       else
       {
         rc = SQLITE_ERROR;
-        ((char**)pArg)[0] = sqlite3_mprintf("Malformed hex string");
+        /* A key was requested: never go on with an unencrypted database (see sqlite3_key_v2) */
+        if (nValue > 0 && mcKeyFailClosed(db, zDbName))
+        {
+          ((char**)pArg)[0] = sqlite3_mprintf("Malformed hex string. The database connection can no longer be used.");
+        }
+        else
+        {
+          ((char**)pArg)[0] = sqlite3_mprintf("Malformed hex string");
+        }
       }
     }
     else if (sqlite3StrICmp(pragmaName, "rekey") == 0)
