@@ -509,10 +509,18 @@ static void sharedCacheAttachTest(void)
 #endif
 }
 
+static void diagLog(void* pArg, int rc, const char* zMsg)
+{
+  (void) pArg;
+  if (rc != SQLITE_SCHEMA && rc != SQLITE_NOTICE_RECOVER_WAL && rc != SQLITE_NOTICE_RECOVER_ROLLBACK)
+    fprintf(stderr, "LOG rc=%d %s\n", rc, zMsg);
+}
+
 int main(int argc, char** argv)
 {
   int rows = argc > 1 ? atoi(argv[1]) : 100000;
 
+  sqlite3_config(SQLITE_CONFIG_LOG, diagLog, NULL);
   sqlite3_initialize();
   if (!sqlite3_threadsafe())
   {
