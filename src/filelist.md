@@ -2,6 +2,8 @@
 
 The following document gives a short overview of all source files of which the **SQLite3 Multiple Ciphers** encryption extension consists.
 
+The copyright holders and the licenses of all third-party components are listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); the license texts can be found in the directory [licenses](../licenses) and, for the larger third-party projects, in the files `LICENSE` of the respective directories.
+
 ## Kernel of the SQLite3MultipleCiphers encryption extension
 
 The following files constitute the kernel of the **SQLite3 Multiple Ciphers** encryption extension:
@@ -12,6 +14,7 @@ The following files constitute the kernel of the **SQLite3 Multiple Ciphers** en
 | argon2/*.*         | Adapted files from the _argon2_ project |
 | ascon/*.*          | Adapted files from the _ascon-c_ project |
 | chacha20/*.*       | Adapted files from the _libsodium_ project |
+| bearssl/*.*        | Adapted files from the _BearSSL_ project (constant-time AES) |
 | aes_hardware.c     | Implementation of AES algorithms with hardware support |
 | btreecopyfile.c    | Adjusted sqlite3BtreeCopyFile function for use on rekeying a database file |
 | cipher_common.c    | Implementation of the common cipher functions |
@@ -33,8 +36,11 @@ The following files constitute the kernel of the **SQLite3 Multiple Ciphers** en
 | sqlite3mc_vfs.c    | Implementation of the Multiple Ciphers VFS |
 | sqlite3mc_vfs.h    | Header for the additional API functions of the Multiple Ciphers VFS |
 
-Files in `argon2` directory are under the `CC0 1.0 Universal` license.
-Files in `chacha20` directory are under the `ISC` license.
+Files in `aegis` directory are under the `MIT` license (Copyright Frank Denis; adapted files carry additional notes).
+Files in `ascon` directory are based on code under the `CC0 1.0 Universal` license; adaptations are under the `MIT` license.
+Files in `bearssl` directory are under the `MIT` license (Copyright Thomas Pornin).
+Files in `argon2` directory are under the `CC0 1.0 Universal` license (alternatively `Apache 2.0`).
+Files in `chacha20` directory are under the `ISC` license (Copyright Frank Denis).
 All other files, except `rekeyvacuum.c`, are licensed under the `MIT` license.
 
 `rekeyvacuum.c` contains a slightly modified implementation of the function `sqlite3RunVacuum` from the **SQLite3** and stays in the public domain.

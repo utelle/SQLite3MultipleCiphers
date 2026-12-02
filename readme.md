@@ -35,6 +35,11 @@ Documentation of the currently supported cipher schemes and the C and SQL interf
 
 Documentation on how to build the extension can be found on the page [SQLite3 Multiple Ciphers Installation](https://utelle.github.io/SQLite3MultipleCiphers/docs/installation/install_overview/).
 
+## License
+
+**SQLite3 Multiple Ciphers** is distributed under the [MIT License](LICENSE).
+The package contains code of third-party projects (among others _libsodium_, _libaegis_, _ascon-c_, _Argon2_, _BearSSL_, _miniz_); their copyright notices and licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the license texts are collected in the directory [licenses](licenses).
+
 ## Sponsors/Supporters
 
 <a href="https://signpath.io" title="SignPath"><img src="signpath-logo.svg" width="200"></a>
