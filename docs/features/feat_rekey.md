@@ -17,7 +17,7 @@ nav_order: 2
 
 ## Overview
 
-The most significant feature of _SQLite3MC_ is that databases can be encrypted to ensure confidentiality. Modern methods like `chacha20`, `ascon128`, `aegis`, and `sqlcipher` all follow a uniform scheme:
+The most significant feature of _SQLite3MC_ is that databases can be encrypted to ensure confidentiality. Modern methods like `chacha20`, `ascon128`, `aegis`, `aes256gcm`, and `sqlcipher` all follow a uniform scheme:
 
 1. To derive the encryption key, a random 16-byte salt is used in addition to the passphrase; this salt is stored in the first 16 bytes of the database header. Alternatively, the application itself can perform the key derivation, and the key and salt can be specified as raw values.
 2. The database is encrypted page by page, with a random nonce used for each page, which is generated anew each time the page is written. To secure the page content, a tag is assigned that can be used to detect any tampering with the page content. The nonce and tag are stored in a reserved area on each page.

@@ -2,9 +2,9 @@
 layout: default
 title: Dynamic cipher schemes
 parent: Supported Ciphers
-nav_order: 10
+nav_order: 12
 ---
-## <a name="legacy" /> Dynamic cipher schemes
+## <a name="dynamic" /> Dynamic cipher schemes
 
 Starting with **SQLite3 Multiple Ciphers** version _1.5.0_ it is supported to register cipher schemes dynamically using the C function [`sqlite3mc_register_cipher()`]({{ site.baseurl }}{% link docs/configuration/config_capi.md %}#cipher_register). This allows developers to bring their own implementations of cipher schemes in addition to or instead of the builtin cipher schemes. 
 
@@ -52,7 +52,7 @@ A _cipher descriptor_ specifies the name of the cipher scheme, and a number of A
 
   8. Function pointer for function `GenerateKey`
 
-     This function is used to derive an encryption key from the given user passphrase.
+     This function is used to derive an encryption key from the given user passphrase. It returns `SQLITE_OK` on success, or an SQLite error code on failure; in the latter case the key setup is aborted.
 
   9. Function pointer for function `EncryptPage`
 
@@ -72,13 +72,13 @@ typedef int   (*GetLegacy_t)(void* cipher);
 typedef int   (*GetPageSize_t)(void* cipher);
 typedef int   (*GetReserved_t)(void* cipher);
 typedef unsigned char* (*GetSalt_t)(void* cipher);
-typedef void  (*GenerateKey_t)(void* cipher, char* userPassword, int passwordLength, int rekey, unsigned char* cipherSalt);
+typedef int   (*GenerateKey_t)(void* cipher, char* userPassword, int passwordLength, int rekey, unsigned char* cipherSalt);
 typedef int   (*EncryptPage_t)(void* cipher, int page, unsigned char* data, int len, int reserved);
 typedef int   (*DecryptPage_t)(void* cipher, int page, unsigned char* data, int len, int reserved, int hmacCheck);
 
 typedef struct _CipherDescriptor
 {
-  char* m_name;
+  const char*      m_name;
   AllocateCipher_t m_allocateCipher;
   FreeCipher_t     m_freeCipher;
   CloneCipher_t    m_cloneCipher;
@@ -96,7 +96,7 @@ Please consult the code of the builtin cipher schemes for implementation details
 
 ### <a name="cipher_config_params" />Cipher configuration parameters
 
-A cipher scheme can be configured via named parameters. For this purpose a list of supported parameters needs to be specified. Each parameter entry specifies the name of the parameter, the current value, the default value, and the minimum and maximum value. Currently only integer parameters are supported. Additionally, a paramater value range should be completely within the range of positive integers (including `0`).
+A cipher scheme can be configured via named parameters. For this purpose a list of supported parameters needs to be specified. Each parameter entry specifies the name of the parameter, the current value, the default value, and the minimum and maximum value. Optionally, flags, textual aliases for the values, and additional behaviour (validation, notification on changes) can be specified. Only integer parameters are supported.
 
 The structure of a parameter specification consists of the following components:
 
@@ -105,18 +105,41 @@ The structure of a parameter specification consists of the following components:
 3. Default parameter value
 4. Minimum valid parameter value
 5. Maximum valid parameter value
+6. _(optional)_ Flags. Supported flags are:
+   - `CIPHER_PARAM_FLAG_ENABLE_ONLY`: The value 0 is rejected (a feature that can only be switched on).
+   - `CIPHER_PARAM_FLAG_NAMED_PRAGMA`: `PRAGMA` queries return the alias name instead of the number.
+   - `CIPHER_PARAM_FLAG_NAMED_SQL`: The SQL function `sqlite3mc_config` returns the alias name instead of the number.
+   - `CIPHER_PARAM_FLAG_DEFAULT_LOCKED`: Setting the default value changes only the current value.
+   - `CIPHER_PARAM_FLAG_APPLY_FIRST`: Used for _presets_. When the parameters are applied from a URI or from a `PRAGMA cipher` parameter list, this parameter is applied before all others.
+7. _(optional)_ A table of aliases (`CipherParamAlias`), which assigns names to values. The table is terminated by an entry with the name `NULL`. Aliases are matched case-insensitively, and numbers are always accepted in addition to the aliases. If several aliases map to the same value, the first entry is the canonical name.
+8. _(optional)_ A pointer to a structure with additional operations (`CipherParamOps`): functions for dynamic alias lookup, an additional validation function, a function that is called after the parameter was changed successfully, and a function that returns the number of valid values.
 
-Below the _CipherParams_ structure is listed in C syntax:
+The last 3 components are optional. If they are omitted, they are set to 0 (`NULL`).
+
+Below the _CipherParams_ and _CipherParamAlias_ structures are listed in C syntax:
 
 ```c
+typedef struct _CipherParamAlias
+{
+  const char* m_name;
+  int         m_value;
+} CipherParamAlias;
+
 typedef struct _CipherParams
 {
-  char* m_name;
+  const char* m_name;
   int   m_value;
   int   m_default;
   int   m_minValue;
   int   m_maxValue;
+  unsigned int            m_flags;
+  const CipherParamAlias* m_aliases;
+  const CipherParamOps*   m_ops;
 } CipherParams;
 ```
 
 The list of parameter specifications must be completed with a sentinel entry, where the parameter name is given as an empty string (`""`).
+
+Note
+{: .label .label-red .ml-0 .mb-1 .mt-2 }
+- The functions of `CipherParamOps` are called while the mutex of the database connection is held. They must not block, and must not call any of the `sqlite3mc_config*` functions or execute SQL statements. Please consult the header file `sqlite3mc.h` and the code of the builtin cipher schemes for details.

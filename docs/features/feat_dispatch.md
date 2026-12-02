@@ -62,7 +62,7 @@ _SQLite_ itself already brings a large part of the solution with it in the form 
 So, one way of avoiding the linker and runtime issues mentioned above is to extend _SQLite's_ concept of the dispatch table for extensions. The idea is actually:
 
 1. Make **all** SQLite API functions static,
-2. Make use of the already available dispatch tabel of SQLite (covering all functions defined in `sqlite3ext.h`),
+2. Make use of the already available dispatch table of SQLite (covering all functions defined in `sqlite3ext.h`),
 3. Create a _second_ dispatch table containing the API functions that are not covered by those defined in `sqlite3ext.h`,
 4. Create a _third_ dispatch table containing the API functions specific to _SQLite3 Multiple Ciphers_,
 5. Provide global pointers to the _dispatch tables_,

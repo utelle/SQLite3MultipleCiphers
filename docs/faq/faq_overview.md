@@ -32,7 +32,7 @@ Unfortunately, this method does not work for encrypted databases. If you need to
 PRAGMA rekey='';
 -- Set requested page size
 PRAGMA page_size=32768;
--- Vacuun database
+-- Vacuum database
 VACUUM;
 -- Encrypt database again
 PRAGMA rekey='passphrase';
@@ -67,7 +67,7 @@ To overcome this issue version 4 of _SQLCipher_ introduced a new parameter `plai
 
 While _SQLite3 Multiple Ciphers_ supported the parameter `plain_text_header_size` right from the beginning, it did not for other cipher schemes. Starting with version [2.2.0](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.2.0) the cipher schemes _chacha20_, _ascon128_, and _aegis_ support this parameter as well.
 
-In _SQLite3 Multiple Ciphers_ the cipher salt can be retrieved with the function [`sqlite3mc_codec_data`]({{ site.baseurl }}{% link docs/configuration/config_sql_functions.md %}#function-sqlite3mc_codec_data) using parameter `cipher_salt`. Alternatively, it can be retrieved with `PRAGMA cipher_salt`. On opening a database the _cipher salt_ has to be supplied either via the database URI parameter `cipher_salt`, or via `PRAGMA cipher_salt='<hex bytes of cipher salt>'`, before `PRAGMA key` is executed.
+In _SQLite3 Multiple Ciphers_ the cipher salt can be retrieved with the function [`sqlite3mc_codec_data`]({{ site.baseurl }}{% link docs/configuration/config_sql_functions.md %}#sql_codec_data) using parameter `cipher_salt`. Alternatively, it can be retrieved with `PRAGMA cipher_salt`. On opening a database the _cipher salt_ has to be supplied either via the database URI parameter `cipher_salt`, or via `PRAGMA cipher_salt='<hex bytes of cipher salt>'`, before `PRAGMA key` is executed.
 
 ## What should I keep in mind when using _SQLite3 Multiple Ciphers_ together with other _SQLite_ libraries?
 
@@ -106,3 +106,15 @@ On some platforms, such as Windows, symbols in dynamic libraries (DLLs) are usua
 However, similar conflicts can still occur when static libraries are linked into the same application. If multiple static libraries contain identical global symbols, the final result depends on linker behavior, library order, and build settings.
 
 On platforms where native symbols are more commonly visible by default, accidentally exporting internal SQLite symbols is easier and can lead to conflicts with other SQLite implementations in the same process.
+
+## Can I still open WAL journal files created by very old versions?
+
+No. Up to version 1.2.5 _SQLite3 Multiple Ciphers_ used a different scheme for encrypting WAL journal frames. A _legacy_ mode (parameter `mc_legacy_wal`) existed for a transitional period, but it is no longer supported since version 2.7.0. Databases that were cleanly closed (that is, without a remaining WAL file) are not affected. If a WAL file left behind by a version up to 1.2.5 must be recovered, open the database once with a release up to 2.6.x using `mc_legacy_wal=1` before switching to a current release.
+
+## Why can't I open a database created with SQLCipher version 5?
+
+Support for _SQLCipher_ version 5 is preliminary and optional, because this version has not been officially released by Zetetic yet. It is **not** included in the release binaries. It can be enabled in a custom build by defining the preprocessor symbol `SQLITE3MC_ENABLE_SQLCIPHER5=1`; see [Installation]({{ site.baseurl }}{% link docs/installation/install_overview.md %}#sqlcipher-5).
+
+## How can I check which cipher schemes are available in my build?
+
+The registered cipher schemes can be queried via the C API functions `sqlite3mc_cipher_count()` and `sqlite3mc_cipher_name_copy()` (see [C API]({{ site.baseurl }}{% link docs/configuration/config_capi.md %})). Which cipher schemes are part of a build is determined at compile time; see [Disabling cipher schemes]({{ site.baseurl }}{% link docs/installation/install_overview.md %}#disabling-cipher-schemes).

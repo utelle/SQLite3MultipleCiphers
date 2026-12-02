@@ -19,9 +19,9 @@ _SQLite's Virtual File System_ is used to access various types of database files
   - Master journal files (Open flag `SQLITE_OPEN_MASTER_JOURNAL`)
   - **WAL journal files** (Open flag `SQLITE_OPEN_WAL`)
 
-In accordance with the previous implementation of the encryption extension only main database files and journal files (rollback as well as WAL) will be handled (marked in **bold** in the above list).
+In accordance with the previous implementation of the encryption extension the key of the database is used only for main database files and journal files (rollback as well as WAL; marked in **bold** in the above list). Temporary files are handled separately (see below).
 
-Unfortunately, the encryption implementation based on _SQLite's Virtual File System_ can support only databases based on ordinary files, not memory based databases. _SQLite's Virtual File System_ API offers no means to detect the related main database file for temporary files. Therefore adding encryption support for temporary files will be difficult, if at all possible. It is strongly recommended to keep temporary data in memory using the compile time option `SQLITE_TEMP_STORE=2` (which is the default in the current build files) (or even `SQLITE_TEMP_STORE=3`, forcing temporary data to memory unconditionally). `PRAGMA temp_store=MEMORY;` should be used for encrypted databases, if the compile time option `SQLITE_TEMP_STORE` was **not** set to a value of `2` or `3`.
+Unfortunately, the encryption implementation based on _SQLite's Virtual File System_ can support only databases based on ordinary files, not memory based databases. _SQLite's Virtual File System_ API offers no means to detect the related main database file for temporary files. Therefore temporary files are not encrypted with the key of the main database, but with their own random key (see [Temporary Files]({{ site.baseurl }}{% link docs/architecture/arch_temp_files.md %}); this is possible since version 2.6.0). Temporary files are the files opened without a file name; they are marked as not bold in the above list.
 
 Only the content of database pages will be encrypted. Just as in the previous implementation data structures used for housekeeping of journals will not be encrypted. Details of SQLite's file formats can be found [here](https://sqlite.org/fileformat.html).
 
@@ -37,7 +37,7 @@ On writing only full database pages are written. On reading there are a few spec
 
 Rollback journal files mainly consist of a file header and page records. A page record consists of the page number, the page content, and a checksum. Page number, page content, and checksum are read and written separately in the given order. Therefore the page number can be deduced from the read or write operation preceeding the read or write operation for the page content.
 
-_Subjournal files_ are always temporary. Therefore the current implementation can't encrypt them. That is, it is really important to keep temporary data in memory (as mentioned above). 
+_Subjournal files_ are always temporary. Since version 2.6.0 they are encrypted like all other temporary files (see [Temporary Files]({{ site.baseurl }}{% link docs/architecture/arch_temp_files.md %})). Keeping temporary data in memory remains the most efficient and most secure option.
 
 ### WAL journal files
 
@@ -59,6 +59,4 @@ Up to version 1.2.5 _SQLite3 Multiple Ciphers_ encrypted the WAL journal frames 
 
 Beginning with version 1.3.0 the encryption implementation for WAL journals was modified to be compatible with legacy applications. That is, checksums are now calculated based on the **encrypted** page content.
 
-Unfortunately the new implementation is not compatible with that used up to version 1.2.5. To be able to access WAL journals created by prior versions, the configuration parameter `mc_legacy_wal` was introduced. If the parameter is set to 1, then the prior WAL journal encryption mode is used. The default of this parameter can be set at compile time by setting the symbol `SQLITE3MC_LEGACY_WAL` accordingly, but the actual value can also be set at runtime using the pragma or the URI parameter `mc_legacy_wal`.
-
-In principle, operating generally in WAL legacy mode is possible, but it is strongly recommended to use the WAL legacy mode only to recover WAL journals left behind by prior versions without data loss.
+Unfortunately the new implementation is not compatible with that used up to version 1.2.5. For a transitional period the configuration parameter `mc_legacy_wal` allowed to access WAL journals created by those versions. Since version 2.7.0 this _legacy_ mode for WAL journal encryption is **no longer supported**, and the parameter `mc_legacy_wal` as well as the compile time symbol `SQLITE3MC_LEGACY_WAL` have been removed. WAL journals left behind by versions up to 1.2.5 can only be recovered with a release up to 2.6.x of _SQLite3 Multiple Ciphers_ (using `mc_legacy_wal=1`) before switching to a current version.

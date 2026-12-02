@@ -8,7 +8,7 @@ permalink: /
 # Overview
 The project **SQLite3 Multiple Ciphers** implements an encryption extension for [SQLite](https://www.sqlite.org) with support for multiple ciphers.
 
-**SQLite3 Multiple Ciphers** is an extension to the public domain version of SQLite that allows applications to read and write encrypted database files. Currently **6** different encryption cipher schemes are supported:
+**SQLite3 Multiple Ciphers** is an extension to the public domain version of SQLite that allows applications to read and write encrypted database files. Currently **8** different encryption cipher schemes are supported:
 
 - [wxSQLite3](https://github.com/utelle/wxsqlite3): AES 128 Bit CBC - No HMAC
 - [wxSQLite3](https://github.com/utelle/wxsqlite3): AES 256 Bit CBC - No HMAC
@@ -17,6 +17,7 @@ The project **SQLite3 Multiple Ciphers** implements an encryption extension for 
 - [System.Data.SQLite](http://system.data.sqlite.org): RC4
 - [Ascon](https://ascon.iaik.tugraz.at/): Ascon-128 v1.2
 - [AEGIS](https://cfrg.github.io/draft-irtf-cfrg-aegis-aead/draft-irtf-cfrg-aegis-aead.html): AEGIS Family of Authenticated Encryption Algorithms
+- AES-256-GCM: AES-GCM-SIV or XAES-256-GCM with Argon2id or PBKDF2-HMAC-SHA512 key derivation
 
 The cipher scheme **ChaCha20 - Poly1305 HMAC** is currently the **recommended** _default cipher scheme_, because it meets the following important criteria:
 
@@ -24,7 +25,9 @@ The cipher scheme **ChaCha20 - Poly1305 HMAC** is currently the **recommended** 
 - A key derivation function ([PBKDF2](https://en.wikipedia.org/wiki/PBKDF2)) is used to reduce vulnerability to brute force attacks. 
 - Per database and per page random bytes ([cryptographic nonce](https://en.wikipedia.org/wiki/Cryptographic_nonce)) are used to ensure that the same unencrypted database content does not result in the same encrypted content when the same encryption key is used.
 
-Technically, the cipher schemes [SQLCipher](https://www.zetetic.net/sqlcipher/) and [Ascon](https://ascon.iaik.tugraz.at/) are almost equivalent with respect to cryptographic security. However, **SQLCipher** uses [AES](https://en.wikipedia.org/wiki/Advanced_Encryption_Standard), which has usually lower runtime performance than **ChaCha20 - Poly1305 HMAC**. And [Ascon](https://ascon.iaik.tugraz.at/) is a relatively new player supporting _authenticated encryption schemes with associated data_ ([AEAD](https://www.ietf.org/archive/id/draft-irtf-cfrg-aead-properties-03.html)), selected as [new standard for lightweight cryptography](https://www.nist.gov/news-events/news/2023/02/nist-selects-lightweight-cryptography-algorithms-protect-small-devices) in the [NIST Lightweight Cryptography competition (2019–2023)](https://csrc.nist.gov/projects/lightweight-cryptography/finalists). The latest addition is the cipher scheme **AEGIS** which falls into the same category as **Ascon**.
+Technically, the cipher schemes [SQLCipher](https://www.zetetic.net/sqlcipher/) and [Ascon](https://ascon.iaik.tugraz.at/) are almost equivalent with respect to cryptographic security. However, **SQLCipher** uses [AES](https://en.wikipedia.org/wiki/Advanced_Encryption_Standard), which has usually lower runtime performance than **ChaCha20 - Poly1305 HMAC**. And [Ascon](https://ascon.iaik.tugraz.at/) is a relatively new player supporting _authenticated encryption schemes with associated data_ ([AEAD](https://www.ietf.org/archive/id/draft-irtf-cfrg-aead-properties-03.html)), selected as [new standard for lightweight cryptography](https://www.nist.gov/news-events/news/2023/02/nist-selects-lightweight-cryptography-algorithms-protect-small-devices) in the [NIST Lightweight Cryptography competition (2019–2023)](https://csrc.nist.gov/projects/lightweight-cryptography/finalists). The cipher scheme **AEGIS** falls into the same category as **Ascon**. The latest addition is the cipher scheme **AES-256-GCM**, an authenticated encryption scheme which makes use of hardware AES support and can use the memory-hard key derivation function Argon2id.
+
+See [Cipher schemes]({{ site.baseurl }}{% link docs/ciphers/cipher_overview.md %}) for a detailed comparison and [Installation]({{ site.baseurl }}{% link docs/installation/install_overview.md %}) for information on how to obtain or build the library.
 
 The cipher schemes **AES 128/256 Bit CBC** and **RC4** ([System.Data.SQLite](http://system.data.sqlite.org)) do **not** meet the above criteria and are included for compatibility with older existing applications only. They should not be used for new development. Developers using one of these cipher schemes should consider to update their applications to use one of the more modern and secure cipher schemes.
 
@@ -40,7 +43,7 @@ Note
   2. In-memory (`":memory:"`) databases are not encrypted.
   3. Bytes 16 through 23 of the database file contain header information that is usually **not** encrypted.
 
-To not compromise security by leaking temporary data to disk, it is very important to keep **all** temporary data in memory. Therefore it is strongly recommended to use the compile time option `SQLITE_TEMP_STORE=2` (which is the default in the current build files) (or even `SQLITE_TEMP_STORE=3`, forcing temporary data to memory unconditionally). `PRAGMA temp_store=MEMORY;` should be used for encrypted databases, if the compile time option `SQLITE_TEMP_STORE` was **not** set to a value of `2` or `3`.
+To not compromise security by leaking temporary data to disk, it is very important to keep **all** temporary data in memory. Therefore it is strongly recommended to use the compile time option `SQLITE_TEMP_STORE=2` (which is the default in the current build files) (or even `SQLITE_TEMP_STORE=3`, forcing temporary data to memory unconditionally). `PRAGMA temp_store=MEMORY;` should be used for encrypted databases, if the compile time option `SQLITE_TEMP_STORE` was **not** set to a value of `2` or `3`. Temporary files that are nevertheless written to disk are encrypted, if any database of the connection is encrypted (or, on request, always; see [PRAGMA encrypt_temp_db]({{ site.baseurl }}{% link docs/configuration/config_sql_pragmas.md %}#pragma-encrypt_temp_db)).
 
 In addition to reading and writing encrypted database files **SQLite** with the **SQLite3 Multiple Ciphers** extension is able to read and write ordinary database files created using a public domain version of SQLite. Applications can use the `ATTACH` statement of SQLite to simultaneously connect to two or more encrypted and/or unencrypted database files. For each database file a different encryption cipher scheme can be used.
 
@@ -82,7 +85,7 @@ The functions `sqlite3_key()` and `sqlite3_key_v2()` set the database key to be 
 
 `sqlite3_rekey()` is used to change the encryption key for the main database, while `sqlite3_rekey_v2()` changes the key for the database with the schema name specified by `zDbName`. The schema name is `main` for the main database, `temp` for the temporary database, or the schema name specified in an `ATTACH` statement for an attached database. These functions can also decrypt a previously encrypted database by specifying an empty key.
 
-A more detailed description can be found [here]({{ site.baseurl }}{% link docs/configuration/config_capi.md %}).
+The configuration of cipher schemes is possible via the C API, SQL functions, PRAGMAs, and URI parameters. A more detailed description can be found [here]({{ site.baseurl }}{% link docs/configuration/config_overview.md %}).
 
 Note
 {: .label .label-red .ml-0 .mb-1 .mt-2 }

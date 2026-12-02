@@ -21,6 +21,10 @@ The SQL functions for configuring the cipher scheme exist mostly for historical 
 
 It is strongly recommended to use [PRAGMA]({{ site.baseurl }}{% link docs/configuration/config_sql_pragmas.md %}) statements to configure the cipher scheme, or to specify the cipher configuration via [URI]({{ site.baseurl }}{% link docs/configuration/config_uri.md %}) parameters.
 
+Note
+{: .label .label-red .ml-0 .mb-1 .mt-2 }
+Since version 2.7.0 the functions `sqlite3mc_config` and `sqlite3mc_codec_data` are registered as _direct-only_ functions. They can be used in SQL statements submitted by the application, but not in triggers, views, check constraints and the like.
+
 ## Table of contents
 {: .no_toc .text-delta }
 
@@ -38,6 +42,8 @@ This version of the function `sqlite3mc_config` gets or sets encryption paramete
 | `sqlite3mc_config(paramName TEXT)` | Get value of database encryption parameter `paramName` |
 | `sqlite3mc_config(paramName TEXT, newValue)` | Set value of database encryption parameter `paramName` to `newValue` |
 
+The functions return the current value of the parameter (after a change, the new value). If a parameter has symbolic names (for example `kdf_algorithm`), the new value can be given as a number or as a name; the functions return numbers, except for the parameter `cipher`, for which the name is returned. If a request is invalid, an error is raised with a message describing the problem (for example _unknown parameter_ or _value out of range_). If one of the first 2 arguments is NULL, the result is NULL.
+
 Parameter names use the following prefixes:
 
 | Prefix | Description|
@@ -51,9 +57,9 @@ The following parameter names are supported for `paramName`:
 
 | Parameter name | Description | Possible values |
 | :--- | :--- | :--- |
-| `cipher` | The cipher to be used for encrypting the database. | `cipherName`<br />(see&nbsp;table&nbsp;below) |
-| `hmac_check` | Boolean flag whether the HMAC should be validated on read operations for encryption schemes using HMACs | `0` <br/> `1` |
-| `mc_legacy_wal` | Boolean flag whether the _legacy_ mode for the WAL journal encryption should be used | `0` <br/> `1` |
+| `cipher` | The cipher to be used for encrypting the database. Only the cipher name is accepted, no numerical cipher ID. | `cipherName`<br />(see&nbsp;table&nbsp;below) |
+| `hmac_check` | Boolean flag whether the HMAC (or the authentication tag) should be validated on read operations for encryption schemes using page authentication | `0` <br/> `1` |
+| `encrypt_temp_db` | Boolean flag whether temporary databases and temporary files should be encrypted (can only be switched on) | `0` <br/> `1` |
 
 The following table lists the supported cipher identifiers:
 
@@ -66,11 +72,13 @@ The following table lists the supported cipher identifiers:
 | `rc4`       | [System.Data.SQLite: RC4]({{ site.baseurl }}{% link docs/ciphers/cipher_sds_rc4.md %}) |
 | `ascon128`  | [Ascon: Ascon-128 v1.2]({{ site.baseurl }}{% link docs/ciphers/cipher_ascon.md %}) |
 | `aegis`     | [AEGIS: AEGIS family]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}) |
+| `aes256gcm` | [AES-256-GCM]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256gcm.md %}) |
 
 Note
 {: .label .label-red .ml-0 .mb-1 .mt-2 }
 - Checking the HMAC on read operations is active by default. With the parameter `hmac_check` the HMAC check can be disabled in case of trying to recover a corrupted database. It is not recommended to deactivate the HMAC check for regular database operation. Therefore the default can not be changed.
-- The _legacy_ mode for WAL journal encryption is off by default. The encryption mode used by all versions up to 1.2.5 is called _legacy_ mode, version 1.3.0 introduced a new encryption mode that provides  compatibility with legacy encryption implementations and is less vulnerable to changes in SQLite. It should only be enabled to recover WAL journal files left behind by applications using versions up to 1.2.5.
+- The _legacy_ mode for WAL journal encryption (parameter `mc_legacy_wal`) is no longer supported since version 2.7.0.
+- When the parameter `cipher` is queried, the name of the cipher scheme is returned.
 
 <span class="label label-green">Examples</span>
 
@@ -92,12 +100,15 @@ This version of the function `sqlite3mc_config` gets or sets cipher configuratio
 
 | SQL function | Description |
 | :--- | :--- |
+| `sqlite3mc_config(cipherName TEXT)` | Get a comma-separated list of the names of the parameters of cipher `cipherName` |
 | `sqlite3mc_config(cipherName TEXT, paramName TEXT)` | Get value of cipher `cipherName` encryption parameter `paramName` |
 | `sqlite3mc_config(cipherName TEXT, paramName TEXT, newValue)` | Set value of cipher `cipherName` encryption parameter `paramName` to `newValue` |
 
 Note
 {: .label .label-red .ml-0 .mb-1 .mt-2 }
-- See the related [cipher descriptions]({{ site.baseurl }}{% link docs/ciphers/cipher_overview.md %}) for the parameter names supported for `paramName`.
+- See the related [cipher descriptions]({{ site.baseurl }}{% link docs/ciphers/cipher_overview.md %}) and the [overview of cipher parameters]({{ site.baseurl }}{% link docs/ciphers/cipher_parameters.md %}) for the parameter names supported for `paramName`.
+- The prefixes `default:`, `min:` and `max:` can be used for `paramName` as described above. They are not allowed for `cipherName`.
+- Integer values are checked against the valid range of the parameter. Invalid values result in an error (up to version 2.6.1 NULL was returned in some of these cases).
 
 <span class="label label-green">Examples</span>
 
@@ -109,6 +120,13 @@ SELECT sqlite3mc_config('aes256cbc', 'kdf_iter');
 ```sql
 -- Set number of KDF iterations for the AES-256 cipher to 54321
 SELECT sqlite3mc_config('aes256cbc', 'kdf_iter', 54321);
+```
+
+```sql
+-- List the parameters of the cipher scheme AES-256-GCM
+SELECT sqlite3mc_config('aes256gcm');
+-- Select the algorithm XAES-256-GCM (by name), and activate the cipher scheme
+SELECT sqlite3mc_config('aes256gcm', 'algorithm', 'xaes-256-gcm');
 ```
 
 ```sql
@@ -135,6 +153,7 @@ PRAGMA key='<passphrase>';
 ---
 
 ## Function sqlite3mc\_codec\_data
+{: #sql_codec_data }
 
 The function `sqlite3mc_codec_data` retrieves the value of encryption parameters after an encrypted database has been opened. The parameter `schemaName` optionally specifies the schema name of an attached database; for the main database the parameter `schemaName` can be omitted. The parameter `paramName` specifies the parameter to be queried.
 
@@ -161,3 +180,15 @@ Notes
 -- Get the random key salt as a hexadecimal encoded string (if database is encrypted and uses key salt)
 SELECT sqlite3mc_codec_data('cipher_salt');
 ```
+
+---
+
+## Function sqlite3mc\_version
+
+The function `sqlite3mc_version()` returns the version of the _SQLite3 Multiple Ciphers_ library as a string.
+
+```sql
+SELECT sqlite3mc_version();
+```
+
+The functions for [value level encryption]({{ site.baseurl }}{% link docs/features/feat_vle.md %}) (`sqlite3mc_vle_key()`, `sqlite3mc_vle_encrypt()`, `sqlite3mc_vle_decrypt()`, and `sqlite3mc_vle_version()`) are described in the chapter about features.
