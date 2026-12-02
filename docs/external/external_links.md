@@ -26,6 +26,7 @@ Several tools, wrappers, and applications are using **SQLite3 Multiple Ciphers**
 - _Python3_ package [apsw-sqlite3mc](https://pypi.org/project/apsw-sqlite3mc), ([GitHub](https://github.com/utelle/apsw-sqlite3mc))
 - [Jonathan Giannuzzi's](https://github.com/jgiannuzzi) fork of [go-sqlite3](https://github.com/jgiannuzzi/go-sqlite3/tree/sqlite3mc) for the _Go_ language
 - Qt plugin for SQLite [QtCipherSqlitePlugin](https://github.com/devbean/QtCipherSqlitePlugin) or [QSQLite3MultipleCiphers](https://github.com/FalsinSoft/QSQLite3MultipleCiphers)
+- [ASQLITECIPHER plugin](https://github.com/ArboreusSystems/arboreus_qt_sqlite_cipher_plugin) for _**Qt 6+** mobile iOS or Android applications_
 
 ## Package manager
 
