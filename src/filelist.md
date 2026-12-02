@@ -33,7 +33,7 @@ The following files constitute the kernel of the **SQLite3 Multiple Ciphers** en
 | sqlite3mc_vfs.c    | Implementation of the Multiple Ciphers VFS |
 | sqlite3mc_vfs.h    | Header for the additional API functions of the Multiple Ciphers VFS |
 
-Files in `argon2` directory are under the `Apache 2.0`license.
+Files in `argon2` directory are under the `CC0 1.0 Universal` license.
 Files in `chacha20` directory are under the `ISC` license.
 All other files, except `rekeyvacuum.c`, are licensed under the `MIT` license.
 
@@ -56,7 +56,7 @@ The following files contain the implementations of cryptographic algorithms used
 | sha2.c             | Implementation of SHA2 hash functions |
 | sha2.h             | Header for SHA2 hash functions |
 
-The files `chacha20poly1305.c`, `fastpbkdf2.*`, `md5.c`, and `sha1.*` are in the public domain.
+The files `chacha20poly1305.c`, `fastpbkdf2.*`, `md5.c`, and `sha1.*` are in the public domain, `CC0 1.0 Universal`.
 
 The files `rijndael.*` contain the original Rijndael implementation by Szymon Stefanek, which is in the public domain, together with adaptations made for SQLite3MultipleCiphers. These adaptations are licensed under the `MIT` License.
 
@@ -103,7 +103,6 @@ The following files belong to **SQLite3** extensions contained in the official *
 | series.c          | Table-valued-function implementing the function `generate_series` |
 | shathree.c        | Functions computing SHA3 hashes |
 | sqlar.c           | Utility functions sqlar_compress() and sqlar_uncompress() |
-| sqlite3userauth.h | Header for user-authentication extension feature |
 | uuid.c            | Functions handling RFC-4122 UUIDs |
 | zipfile.c         | virtual table for reading and writing ZIP archive files. |
 
