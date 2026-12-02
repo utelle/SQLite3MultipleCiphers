@@ -300,7 +300,27 @@ DecryptPageChaCha20Cipher(void* cipher, int page, unsigned char* data, int len, 
   if (hmacCheck != 0)
   {
     /* Verify the MAC */
-    if (poly1305_tagcmp(data + n + PAGE_NONCE_LEN_CHACHA20, tag))
+    int badMac = poly1305_tagcmp(data + n + PAGE_NONCE_LEN_CHACHA20, tag);
+    if (badMac && page == 1 && usePlaintextHeader == 0)
+    {
+      /*
+      ** The tag of page 1 covers the salt in the first 16 bytes of the page.
+      ** If these bytes were damaged, but the salt is known (explicitly given via
+      ** cipher_salt, or read from the file), verify the tag against the salt that
+      ** was used for key derivation. For a salt taken from the file this yields
+      ** the same result as the check above.
+      */
+      uint8_t saved[SALTLENGTH_CHACHA20];
+      memcpy(saved, data, SALTLENGTH_CHACHA20);
+      memcpy(data, chacha20Cipher->m_salt, SALTLENGTH_CHACHA20);
+      poly1305(data, n + PAGE_NONCE_LEN_CHACHA20, otk, tag);
+      badMac = poly1305_tagcmp(data + n + PAGE_NONCE_LEN_CHACHA20, tag);
+      if (badMac)
+      {
+        memcpy(data, saved, SALTLENGTH_CHACHA20);
+      }
+    }
+    if (badMac)
     {
       SQLITE3MC_DEBUG_LOG("decrypt: codec=%p page=%d\n", chacha20Cipher, page);
       SQLITE3MC_DEBUG_HEX("decrypt key:", chacha20Cipher->m_key, 32);

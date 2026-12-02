@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add plausibility check of param value alias names
 - Add new cipher scheme `aes256gcm`
 - Add preliminary support for SQLCipher 5 (currently in beta phase) - **DO NOT USE FOR PRODUCTION!**
+- Add parameter `revision` for `ascon128` and `aegis`: with `revision=1` the unencrypted header bytes of page 1 are authenticated (default 0, not stored in the file, converted by rekey)
 
 ### Changed
 
@@ -24,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changed syntax for raw key material to avoid misinterpreting binary and hexadecimal strings
 
 ### Fixed
+- Shared cache: the key identity of a shared database file is checked; attaching with a different key is rejected, attaching without key inherits the key; attach is serialized
+- Hot journal: the key is verified before replay (wrong key: `SQLITE_NOTADB`, journal kept); `PRAGMA rekey` replays a hot journal first; rekey during an active backup is rejected
+- Legacy ciphers: the WAL page size is taken from the WAL header
+- ChaCha20: page 1 is also verified against the known cipher salt, so that a database with a damaged salt in the first 16 bytes can be opened by giving `cipher_salt`
+- Malformed `hexkey` at open time is reported; the connection is marked unusable
+- ARM NEON hardware acceleration is only used on little-endian ARM64
+- Patch scripts verify the expected number of hits per stage and strip trailing blanks
 
 - Ciphers `ascon128`, `aegis`, and `aes256gcm`: the reserved size in the database header (offset 20) was not verified against the reserved size of the cipher scheme, so that a modified header byte made SQLite interpret authenticated pages with a wrong usable size. Databases with a wrong value are now rejected (`SQLITE_NOTADB`), unless in recovery mode (`hmac_check=0`).
   The reserved size is also checked for `sqlcipher`, if the byte at offset 20 is not encrypted (like non-legacy mode, or if `plaintext_header_size` is greater or equal 32. For the cipher scheme `rc4` it is checked that **no** reserved bytes are used, because the cipher scheme encrypts always whole pages unconditionally.

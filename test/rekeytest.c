@@ -22,7 +22,8 @@
 ** Part 8 : salt management (random salt, salt in memory across several rekeys,
 **          rekey_salt=on/off) and behaviour when reading the file header
 **          (unencrypted/empty/too short file, I/O error while reading the header),
-**          key, rekey and backup for a schema name without a database file
+**          key, rekey and backup for a schema name without a database file,
+**          damaged salt in the file header (chacha20, legacy and non-legacy)
 **
 ** Invariant in parts 3 and 6 (after every rekey, whether it failed or not):
 **   exactly ONE of the two states (old/new) is completely readable
@@ -1900,6 +1901,119 @@ static void t8_schema_without_file(void)
   sqlite3_close(db);
 }
 
+/* Damaged salt in the first 16 bytes of the file (page 1 tag covers the salt):
+** with the correct cipher_salt the DB must open (legacy and non-legacy), without it,
+** with a wrong salt, with a wrong key or with a damaged page body it must not. */
+static int t8_open_salt(int legacy, const char* key, const char* salt, int* pCount)
+{
+  sqlite3* db = 0;
+  char sql[128];
+  int rc, n = -1;
+
+  *pCount = -1;
+  rc = sqlite3_open_v2(DBFILE, &db, SQLITE_OPEN_READWRITE, "multipleciphers-faulty");
+  if (rc != SQLITE_OK) return rc;
+  sqlite3_exec(db, "PRAGMA cipher='chacha20'", 0, 0, 0);
+  snprintf(sql, sizeof(sql), "PRAGMA legacy=%d", legacy);
+  sqlite3_exec(db, sql, 0, 0, 0);
+  if (salt)
+  {
+    snprintf(sql, sizeof(sql), "PRAGMA cipher_salt='%s'", salt);
+    sqlite3_exec(db, sql, 0, 0, 0);
+  }
+  sqlite3_key(db, key, (int) strlen(key));
+  rc = query_int(db, "SELECT count(*) FROM t", &n);
+  *pCount = n;
+  sqlite3_close(db);
+  return rc;
+}
+
+static void t8_damaged_salt(int legacy)
+{
+  sqlite3* db = 0;
+  char raw[128], salt[40], wrong[40] = "00112233445566778899AABBCCDDEEFF";
+  unsigned char zero[16], good[16], h[16];
+  unsigned char b = 0;
+  FILE* f;
+  int rc, n;
+
+  printf("\n== damaged salt in the file header: chacha20, legacy=%d ==\n", legacy);
+  snprintf(g_ctx, sizeof(g_ctx), "Part 8: damaged_salt legacy=%d", legacy);
+  g_wal = 0;
+  g_nrows = 100;
+  remove_files();
+  rc = sqlite3_open_v2(DBFILE, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, "multipleciphers-faulty");
+  CHECK(rc == SQLITE_OK, "DB created");
+  if (rc != SQLITE_OK) return;
+  {
+    char sql[64];
+    sqlite3_exec(db, "PRAGMA cipher='chacha20'", 0, 0, 0);
+    snprintf(sql, sizeof(sql), "PRAGMA legacy=%d", legacy);
+    sqlite3_exec(db, sql, 0, 0, 0);
+  }
+  sqlite3_key(db, "k", 1);
+  rc = sqlite3_exec(db, "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT);"
+                        "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<100) "
+                        "INSERT INTO t SELECT x, 'row' FROM c", 0, 0, 0);
+  CHECK(rc == SQLITE_OK, "rows inserted");
+  get_text(db, "PRAGMA cipher_salt", raw, sizeof(raw));
+  extract_hex(raw, salt, sizeof(salt));
+  sqlite3_close(db);
+  CHECK(strlen(salt) == 32 && read_header_salt(good), "salt retrieved");
+  if (strlen(salt) != 32) return;
+
+  memset(zero, 0, sizeof(zero));
+  CHECK(t8_open_salt(legacy, "k", NULL, &n) == SQLITE_OK && n == g_nrows, "intact file opens without cipher_salt");
+
+  /* damage the salt in the file */
+  f = fopen(DBFILE, "r+b");
+  if (!f) { CHECK(0, "file can be modified"); return; }
+  fwrite(zero, 1, 16, f);
+  fclose(f);
+
+  CHECK(t8_open_salt(legacy, "k", NULL, &n) != SQLITE_OK, "damaged salt, no cipher_salt: rejected");
+  CHECK(t8_open_salt(legacy, "k", wrong, &n) != SQLITE_OK, "damaged salt, wrong cipher_salt: rejected");
+  CHECK(t8_open_salt(legacy, "x", salt, &n) != SQLITE_OK, "damaged salt, correct salt, wrong key: rejected");
+  rc = t8_open_salt(legacy, "k", salt, &n);
+  CHECK(rc == SQLITE_OK && n == g_nrows, "damaged salt, correct cipher_salt: all rows readable");
+  CHECK(read_header_salt(h) && memcmp(h, zero, 16) == 0, "reading does not modify the file");
+
+  /* page 1 body damaged in addition: must still be rejected */
+  f = fopen(DBFILE, "r+b");
+  if (f)
+  {
+    fseek(f, 100, SEEK_SET);
+    if (fread(&b, 1, 1, f) == 1) { b ^= 0xFF; fseek(f, 100, SEEK_SET); fwrite(&b, 1, 1, f); }
+    fclose(f);
+  }
+  CHECK(t8_open_salt(legacy, "k", salt, &n) != SQLITE_OK, "damaged salt and damaged page body: rejected");
+
+  /* restore the body byte; the first write of page 1 restores the salt in the file */
+  if (f = fopen(DBFILE, "r+b"))
+  {
+    b ^= 0xFF;
+    fseek(f, 100, SEEK_SET); fwrite(&b, 1, 1, f);
+    fclose(f);
+  }
+  rc = sqlite3_open_v2(DBFILE, &db, SQLITE_OPEN_READWRITE, "multipleciphers-faulty");
+  if (rc == SQLITE_OK)
+  {
+    char sql[128];
+    sqlite3_exec(db, "PRAGMA cipher='chacha20'", 0, 0, 0);
+    snprintf(sql, sizeof(sql), "PRAGMA legacy=%d", legacy);
+    sqlite3_exec(db, sql, 0, 0, 0);
+    snprintf(sql, sizeof(sql), "PRAGMA cipher_salt='%s'", salt);
+    sqlite3_exec(db, sql, 0, 0, 0);
+    sqlite3_key(db, "k", 1);
+    rc = sqlite3_exec(db, "INSERT INTO t VALUES(1000,'new')", 0, 0, 0);
+    sqlite3_close(db);
+  }
+  CHECK(rc == SQLITE_OK, "write with cipher_salt succeeds");
+  CHECK(read_header_salt(h) && memcmp(h, good, 16) == 0, "salt in the file header is restored by the write");
+  rc = t8_open_salt(legacy, "k", NULL, &n);
+  CHECK(rc == SQLITE_OK && n == g_nrows + 1, "afterwards readable without cipher_salt");
+}
+
 static void run_part8(void)
 {
   t8_random_salt();
@@ -1911,6 +2025,8 @@ static void run_part8(void)
   t8_short_header();
   t8_header_read_error();
   t8_schema_without_file();
+  t8_damaged_salt(0);
+  t8_damaged_salt(1);
 }
 
 /* ------------------------------------------------------------------ */
