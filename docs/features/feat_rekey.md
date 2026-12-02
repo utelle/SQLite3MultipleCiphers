@@ -47,3 +47,10 @@ It is essential to store the generated salt value in a secure location. In parti
 If the salt remains unchanged, an interruption of the rekey operation due to an error is generally not a problem, since the salt can be retrieved from the database file when processing the hot journal.
 
 The only critical cases are those in which a new salt must be used (_encrypting an unencrypted database_) or in which the salt is removed (_decrypting an encrypted database_). In the first case, however, errors during the rekey operation do not pose a serious problem, since the hot journal can be used for rollback without a key. In the second case, however, the hot journal can only be used for rollback if the previous passphrase and salt are specified when opening the database.
+
+## Hot journals, backups and wrong keys
+
+- If a database has a hot rollback journal, the key is verified against the journal before the journal is rolled back. With a wrong key the operation fails with `SQLITE_NOTADB` ("file is not a database") and the journal is **kept**, so that the database can be recovered later with the correct key.
+- `PRAGMA rekey` first replays a hot journal (with the old key) and only then re-encrypts the database.
+- Rekeying a database while an online backup (`sqlite3_backup_*`) of that database is in progress is rejected; finish or abort the backup first.
+- A malformed key at open time (for example an invalid `hexkey`) is reported to the application, and the connection can no longer be used for database access.

@@ -31,6 +31,7 @@ The table shows the **default values**. If a cell contains `–`, the parameter 
 | `mcost` | – | – | – | – | – | – | 19456 | 19456 |
 | `pcost` | – | – | – | – | – | – | 1 | 1 |
 | `algorithm` | – | – | – | – | – | – | 4 | 1 |
+| `revision` | – | – | – | – | – | 0 | 0 | – |
 | `plaintext_header_size` | – | – | 0 | 0 | – | 0 | 0 | 0 |
 
 **Notes**
@@ -62,6 +63,7 @@ The table shows the **default values**. If a cell contains `–`, the parameter 
 | `mcost` | 8 | 2147483647 | | Argon2id: memory in kB (additionally `mcost >= 8 * pcost`) |
 | `pcost` | 1 | 16777215 | | Argon2id: degree of parallelism |
 | `algorithm` | 1 | 6 (`aegis`), 2 (`aes256gcm`) | `aegis`: `aegis-128l` = 1, `aegis-128x2` = 2, `aegis-128x4` = 3, `aegis-256` = 4, `aegis-256x2` = 5, `aegis-256x4` = 6<br/>`aes256gcm`: `aes-256-gcm-siv` = 1, `xaes-256-gcm` = 2 | AEAD algorithm |
+| `revision` | 0 | 1 | | Format revision of `ascon128` and `aegis`: 1 = the unencrypted header bytes of page 1 are authenticated (see [AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}#authentication-of-the-unencrypted-header-bytes-parameter-revision)). Not stored in the database file. |
 | `plaintext_header_size` | 0 | 100 | | Number of unencrypted bytes at the beginning of the database file |
 
 Where a parameter has symbolic names, the value can be given as a number or as a name in `PRAGMA` statements, in URI parameters, and in the cipher specification list of `PRAGMA cipher`. The C functions `sqlite3mc_config()` and `sqlite3mc_config_cipher()` only accept numerical values; the SQL function `sqlite3mc_config()` accepts numbers and names.

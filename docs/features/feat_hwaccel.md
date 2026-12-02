@@ -46,7 +46,7 @@ The result is a string containing a list of the detected CPU features.
 | `avx2`      | x86, x86_64 |
 | `avx512f`   | x86, x86_64 |
 | `aesni`     | x86, x86_64 |
-| `neon`      | ARM, ARM64  |
+| `neon`      | ARM, ARM64 (little-endian only) |
 | `armcrypto` | ARM, ARM64  |
 | `altivec`   | AltiVec     |
 

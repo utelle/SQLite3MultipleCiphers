@@ -198,7 +198,7 @@ The above SQL statements will produce the following output:
 | 1 (legacy) | releases before 2.7.0 | The `scope` was only mixed into the encryption in a weak way (ignored completely for `ascon128`). The `scope` was read as _TEXT_ in the encoding of the database. |
 | 2 | since 2.7.0 | The `scope` is bound to a subkey derived from the main key and the algorithm. Scopes of type _TEXT_ are always interpreted as UTF-8. |
 
-New values are always written in format version 2. Values in format version 1 can still be read by default (option `legacy=1`), so that existing databases remain usable. Values in format version 1 should be migrated to the new format, because the legacy format does not provide the `scope` binding. The following example shows the migration of a table column. The same `scope` as used originally must be passed to the functions; here the _TEXT_ column `name` serves as scope. Note that in the legacy format only scopes of type _TEXT_ or _BLOB_ are recognized; any other type selects the default scope.
+New values are always written in format version 2. Values in format version 1 can still be read by default (option `legacy=1`), so that existing databases remain usable. Values in format version 1 should be migrated to the new format, because the legacy format does not provide the `scope` binding. The following example shows the migration of a table column. The same `scope` as used originally must be passed to the functions; here the _TEXT_ column `name` serves as scope. Note that in the legacy format only scopes of type _TEXT_ or _BLOB_ are recognized; any other type (including a missing, empty or NULL scope) selects the default scope.
 
 ```sql
 -- Establish the key (legacy values can still be read)

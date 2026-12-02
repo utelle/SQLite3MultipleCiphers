@@ -42,7 +42,7 @@ It is strongly recommended to **avoid executing** `PRAGMA` statements for the co
 
 ## Key handling
 
-Creating a new, encrypted database or accessing an already encrypted database is based on the use of an _encryption key_. Such a _key_ is usually a password or passphrase or is derived from a password or passphrase. 
+Creating a new, encrypted database or accessing an already encrypted database is based on the use of an _encryption key_. Such a _key_ is usually a password or passphrase or is derived from a password or passphrase.
 
 Most ciphers supported by **SQLite3 Multiple Ciphers** derive the key from a passphrase. The key and any cipher configuration option have to be set, before any SQL statements (e.g. `SELECT`, `INSERT`,`UPDATE`,`DELETE`,`CREATE TABLE`, etc.) are executed on the database. If the key is omitted or is an empty string no encryption is performed.
 
@@ -194,10 +194,10 @@ The `PRAGMA cipher` allows to select the cipher to be used for encrypting the da
 PRAGMA cipher = { ciphername | 'ciphername' | "ciphername" };
 ```
 where `ciphername` is one of the following strings:
-- **_aes128cbc_** = [wxSQLite3: AES 128 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes128cbc.md %}), 
-- **_aes256cbc_** = [wxSQLite3: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256cbc.md %}), 
-- **_chacha20_** = [sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}), 
-- **_sqlcipher_** = [SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}), 
+- **_aes128cbc_** = [wxSQLite3: AES 128 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes128cbc.md %}),
+- **_aes256cbc_** = [wxSQLite3: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256cbc.md %}),
+- **_chacha20_** = [sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}),
+- **_sqlcipher_** = [SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}),
 - **_rc4_** = [System.Data.SQLite: RC4]({{ site.baseurl }}{% link docs/ciphers/cipher_sds_rc4.md %})
 - **_ascon128_** = [Ascon: Ascon-128 v1.2]({{ site.baseurl }}{% link docs/ciphers/cipher_ascon.md %})
 - **_aegis_** = [Aegis: AEGIS family]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %})
@@ -275,6 +275,7 @@ Note
 {: .label .label-red .ml-0 .mb-1 .mt-2 }
 - Checking the HMAC (or the authentication tag) on read operations is active by default. With the parameter `hmac_check` the check can be disabled in case of trying to recover a corrupted database. It is not recommended to deactivate the check for regular database operation. Therefore the default can not be changed; setting the value on the main database changes only the current value.
 - The parameter has no effect on cipher schemes without page authentication (`aes128cbc`, `aes256cbc`, `rc4`).
+- `hmac_check=0` is meant for **recovery only**. Without verification a wrong key can not be detected, and writing through a connection that was opened with a wrong key (for example by a WAL checkpoint) can destroy the database. Always work on a copy. A database whose first 16 bytes (salt) were damaged can be opened by providing `cipher_salt`; `hmac_check=0` is not required for that. The schemes `aes128cbc` and `aes256cbc` store no salt.
 - With the check disabled, the reserved size of the database header is not verified either.
 
 ---
@@ -356,10 +357,10 @@ For each `PRAGMA` in the following sections it is noted to which cipher schemes 
 
 ### PRAGMA *legacy*
 
-**Applicable to:** [wxSQLite3: AES 128 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes128cbc.md %}), 
-[wxSQLite3: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256cbc.md %}), 
-[sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}), 
-[SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}), 
+**Applicable to:** [wxSQLite3: AES 128 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes128cbc.md %}),
+[wxSQLite3: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256cbc.md %}),
+[sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}),
+[SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}),
 [System.Data.SQLite: RC4]({{ site.baseurl }}{% link docs/ciphers/cipher_sds_rc4.md %})
 
 The `PRAGMA legacy` defines the [_legacy_ mode]({{ site.baseurl }}{% link docs/ciphers/cipher_legacy_mode.md %}) for a cipher scheme. It has the following syntax:
@@ -377,11 +378,11 @@ Note
 
 ### PRAGMA *legacy\_page\_size*
 
-**Applicable to:** 
-[wxSQLite3: AES 128 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes128cbc.md %}), 
-[wxSQLite3: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256cbc.md %}), 
-[sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}), 
-[SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}), 
+**Applicable to:**
+[wxSQLite3: AES 128 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes128cbc.md %}),
+[wxSQLite3: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256cbc.md %}),
+[sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}),
+[SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}),
 [System.Data.SQLite: RC4]({{ site.baseurl }}{% link docs/ciphers/cipher_sds_rc4.md %})
 
 The `PRAGMA legacy_page_size` specifies the database page size to be used in [_legacy_ mode]({{ site.baseurl }}{% link docs/ciphers/cipher_legacy_mode.md %}) for a cipher scheme. It has the following syntax:
@@ -397,16 +398,17 @@ Note
 - To adjust the page size, the pragma has to be executed before setting the encryption key.
 - The value for `legacy_page_size` must be a power of two between 512 and 65536 inclusive.
 - The value 0 corresponds to the default SQLite page size.
+- With a non-default page size the pragma has to be given on **every** open, because SQLite starts with the default page size. This also applies to databases in WAL mode: the page size of encrypted WAL frames is taken from the WAL header.
 
 ---
 
 ### PRAGMA *kdf\_iter*
 
-**Applicable to:** 
-[wxSQLite3: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256cbc.md %}), 
-[sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}), 
-[SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}), 
-[Ascon: Ascon-128 v1.2]({{ site.baseurl }}{% link docs/ciphers/cipher_ascon.md %}), 
+**Applicable to:**
+[wxSQLite3: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256cbc.md %}),
+[sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}),
+[SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}),
+[Ascon: Ascon-128 v1.2]({{ site.baseurl }}{% link docs/ciphers/cipher_ascon.md %}),
 [AES-256-GCM]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256gcm.md %})
 
 Most key derivation functions perform a certain number of iterations to strengthen the key and make it resistent to brute force and dictionary attacks. The `PRAGMA kdf_iter` statement can be used to increase or decrease the number of iterations used. It has the following syntax:
@@ -426,7 +428,7 @@ Note
 
 ### PRAGMA *fast\_kdf\_iter*
 
-**Applicable to:** 
+**Applicable to:**
 [SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %})
 
 The cipher scheme **SQLCipher** also performs a certain number of iterations for HMAC key derivation. The `PRAGMA fast_kdf_iter` statement can be used to increase or decrease the number of iterations used. It has the following syntax:
@@ -443,7 +445,7 @@ Note
 
 ### PRAGMA *hmac\_use*
 
-**Applicable to:** 
+**Applicable to:**
 [SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %})
 
 The cipher scheme **SQLCipher** allows to enable or disable the use of per-page HMACs. The `PRAGMA hmac_use` statement can be used to enable or disable the use of HMACs. It has the following syntax:
@@ -460,7 +462,7 @@ Note
 
 ### PRAGMA *hmac\_pgno*
 
-**Applicable to:** 
+**Applicable to:**
 [SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %})
 
 The cipher scheme **SQLCipher** uses the number of the current page to calculate the HMAC of that page. The `PRAGMA hmac_pgno` statement allows to modify in which endianess the page number should be used. It has the following syntax:
@@ -481,7 +483,7 @@ Note
 
 ### PRAGMA *hmac\_salt\_mask*
 
-**Applicable to:** 
+**Applicable to:**
 [SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %})
 
 The cipher scheme **SQLCipher** uses a certain mask byte in calculating the HMAC salt. The `PRAGMA hmac_salt_mask` statement allows to modify the mask byte. It has the following syntax:
@@ -499,7 +501,7 @@ Note
 
 ### PRAGMA *kdf\_algorithm*
 
-**Applicable to:** 
+**Applicable to:**
 [SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %})
 
 The `PRAGMA kdf_algorithm` statement allows to modify hash algorithm used for key derivation. It has the following syntax:
@@ -516,7 +518,7 @@ where the value corresponds to the hash algorithm for key derivation function:
 
 ### PRAGMA *hmac\_algorithm*
 
-**Applicable to:** 
+**Applicable to:**
 [SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %})
 
 The `PRAGMA hmac_algorithm` statement allows to modify hash algorithm used for HMAC calculation. It has the following syntax:
@@ -533,7 +535,7 @@ where the value corresponds to the hash algorithm for HMAC calculation:
 
 ### PRAGMA *hmac\_algorithm\_compat*
 
-**Applicable to:** 
+**Applicable to:**
 [SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %})
 
 The original **SQLCipher** library derives the HMAC key with the hash algorithm of the key derivation function (see `kdf_algorithm`), independent of the algorithm used for the HMAC calculation. The `PRAGMA hmac_algorithm_compat` statement controls whether this behaviour is applied. It has the following syntax:
@@ -551,10 +553,10 @@ Note
 ### PRAGMA *plaintext\_header\_size*
 
 **Applicable to:**
-[sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}), 
-[SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}), 
-[Ascon]({{ site.baseurl }}{% link docs/ciphers/cipher_ascon.md %}), 
-[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}), 
+[sqleet: ChaCha20]({{ site.baseurl }}{% link docs/ciphers/cipher_chacha20.md %}),
+[SQLCipher: AES 256 Bit]({{ site.baseurl }}{% link docs/ciphers/cipher_sqlcipher.md %}),
+[Ascon]({{ site.baseurl }}{% link docs/ciphers/cipher_ascon.md %}),
+[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}),
 [AES-256-GCM]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256gcm.md %})
 
 The cipher scheme **SQLCipher** introduced a `PRAGMA` statement to keep the database header partially unencrypted in version 4. In the first place, it allows to overcome an issue with shared encrypted databases under _iOS_, when a database is operated in WAL mode. Such a database will be stored in a [shared container](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/ExtensionScenarios.html). In this special case _iOS_ actually examines a database file to determine whether it is an SQLite database in WAL mode. If the database is in WAL mode, then _iOS_ extends [special privileges](https://developer.apple.com/library/content/technotes/tn2408/_index.html), allowing the application to maintain a file lock on the main database while it is in the background. However, if iOS can’t determine the file type from the database header, then iOS will kill the application process when it attempts to background with a file lock.
@@ -578,8 +580,8 @@ Notes
 
 ### PRAGMA *tcost*
 
-**Applicable to:** 
-[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}), 
+**Applicable to:**
+[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}),
 [AES-256-GCM]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256gcm.md %})
 
 The `PRAGMA tcost` statement allows to specify the _number of iterations_ used to derive the key material with the _Argon2id_ function. It has the following syntax:
@@ -592,8 +594,8 @@ PRAGMA tcost = { 1 | 2 ... };
 
 ### PRAGMA *mcost*
 
-**Applicable to:** 
-[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}), 
+**Applicable to:**
+[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}),
 [AES-256-GCM]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256gcm.md %})
 
 The `PRAGMA mcost` statement allows to specify the _amount of memory_ used to derive the key material with the _Argon2id_ function. The amount is specified as the _number of **kB** memory blocks_. It has the following syntax:
@@ -607,8 +609,8 @@ The minimum value is 8. Additionally, _Argon2_ requires `mcost >= 8 * pcost`; th
 
 ### PRAGMA *pcost*
 
-**Applicable to:** 
-[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}), 
+**Applicable to:**
+[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}),
 [AES-256-GCM]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256gcm.md %})
 
 The `PRAGMA pcost` statement allows to modify the _parallelism_ aka _the number of threads_ used to derive the key material with the _Argon2id_ function. It has the following syntax:
@@ -619,10 +621,29 @@ PRAGMA pcost = { 1 | 2 ... };
 
 ---
 
+### PRAGMA *revision*
+
+**Applicable to:**
+[Ascon]({{ site.baseurl }}{% link docs/ciphers/cipher_ascon.md %}),
+[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %})
+
+The `PRAGMA revision` statement selects the format revision of page 1. With revision 1 the unencrypted header bytes of page 1 are covered by the authentication tag. It has the following syntax:
+
+```sql
+PRAGMA revision = { 0 | 1 };
+```
+
+Notes
+{: .label .label-red .ml-0 .mb-1 .mt-2 }
+- The default is 0. The revision is not stored in the database file and is not detected automatically; it has to be given each time the database is opened (before the key is set). With a wrong setting the database can't be opened ("file is not a database").
+- An existing database can be converted in both directions by setting the new revision after the key and executing `PRAGMA rekey`. See [AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}#authentication-of-the-unencrypted-header-bytes-parameter-revision) for details.
+
+---
+
 ### PRAGMA *algorithm*
 
-**Applicable to:** 
-[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}), 
+**Applicable to:**
+[AEGIS]({{ site.baseurl }}{% link docs/ciphers/cipher_aegis.md %}),
 [AES-256-GCM]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256gcm.md %})
 
 The `PRAGMA algorithm` statement allows to modify the algorithm variant used for encryption. The possible values depend on the cipher scheme.
@@ -658,7 +679,7 @@ Note
 
 ### PRAGMA *kdf*
 
-**Applicable to:** 
+**Applicable to:**
 [AES-256-GCM]({{ site.baseurl }}{% link docs/ciphers/cipher_aes256gcm.md %})
 
 The `PRAGMA kdf` statement allows to select the key derivation function. It has the following syntax:

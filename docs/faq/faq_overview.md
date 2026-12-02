@@ -118,3 +118,19 @@ Support for _SQLCipher_ version 5 is preliminary and optional, because this vers
 ## How can I check which cipher schemes are available in my build?
 
 The registered cipher schemes can be queried via the C API functions `sqlite3mc_cipher_count()` and `sqlite3mc_cipher_name_copy()` (see [C API]({{ site.baseurl }}{% link docs/configuration/config_capi.md %})). Which cipher schemes are part of a build is determined at compile time; see [Disabling cipher schemes]({{ site.baseurl }}{% link docs/installation/install_overview.md %}#disabling-cipher-schemes).
+
+## Can I use encrypted databases in shared-cache mode?
+
+Yes. In shared-cache mode all connections of a process share one page cache and one encryption context per database file. Therefore:
+- A connection that opens (or attaches) a database file which is already open can omit the key; it inherits the key of the shared context.
+- Supplying the **same** key again is accepted and changes nothing. Supplying a **different** key fails (`SQLITE_BUSY` if a transaction is active, otherwise an error). The key of a file in use can only be changed with `PRAGMA rekey`.
+- In-memory databases are not encrypted.
+- SQLite itself can fail when several connections concurrently attach and detach the _same_ file in shared-cache mode (for example "unable to open database"; this also happens with an unmodified SQLite). Applications should retry the `ATTACH` in this case.
+
+## Can I stack another VFS shim on top of _SQLite3 Multiple Ciphers_?
+
+This is not recommended. The encryption relies on whole-page reads and writes and on file control calls that reach the encryption layer. A shim above it must forward all file controls and must not split, merge or reorder page writes; otherwise errors up to unreadable databases can occur. Additional shims belong _below_ the encryption layer. See [Virtual File System]({{ site.baseurl }}{% link docs/architecture/arch_vfs.md %}).
+
+## What can I do if the first bytes of an encrypted database were destroyed?
+
+The first 16 bytes hold the salt. If you saved the salt (`PRAGMA cipher_salt` or `sqlite3mc_codec_data`), open the database with the `cipher_salt` pragma or URI parameter before the key. Work on a copy; the first write to page 1 restores the salt in the file. Without the salt the database can't be recovered.

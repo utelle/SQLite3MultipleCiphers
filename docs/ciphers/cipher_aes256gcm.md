@@ -26,6 +26,7 @@ The page-specific data is protected in the following way:
 
 - A random nonce is generated for every write of a database page.
 - The page number (4 bytes, big endian) is used as _additional authenticated data_. Therefore pages can not be swapped unnoticed.
+- For page 1 the unencrypted header bytes behind the key salt (file bytes 16 up to the beginning of the encrypted area; with a [plaintext header]({{ site.baseurl }}{% link docs/ciphers/cipher_plaintext_header.md %}) this is a larger range) are part of the _additional authenticated data_, too. A modification of these bytes is detected when page 1 is read. The cipher schemes _AEGIS_ and _Ascon_ offer the same protection with the parameter `revision`.
 - The nonce and the 16 bytes authentication tag are stored in the reserved area at the end of the page. Therefore this cipher requires **28 reserved bytes** per database page for `aes-256-gcm-siv`, and **40 reserved bytes** for `xaes-256-gcm`.
 - As with the other cipher schemes of _SQLite3 Multiple Ciphers_, bytes 16 to 23 of the first page are not encrypted, unless a [plaintext header]({{ site.baseurl }}{% link docs/ciphers/cipher_plaintext_header.md %}) of a larger size is configured.
 

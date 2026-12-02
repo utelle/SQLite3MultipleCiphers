@@ -45,6 +45,7 @@ Notes
 - If query parameters are used to configure the encryption extension, the `cipher` query parameter is mandatory for _all_ **non-default** ciphers; it is optional for the default cipher, but it is recommended to always specify the cipher.
 - If the parameter `cipher` specifies an unknown cipher, opening the database fails. Invalid values of other parameters are ignored (a warning is written to the SQLite error log).
 - Errors on setting up the key from URI parameters (for example, an invalid `hexkey` value or an out-of-memory condition) are passed up to the application: `sqlite3_open()` returns the error, and the returned connection handle can no longer be used for database access. In previous versions the database could silently be left unencrypted.
+- A `cipher_salt` value allows to open a database whose first 16 bytes (salt) were damaged, see [Key derivation and salt]({{ site.baseurl }}{% link docs/features/feat_rekey.md %}#key-derivation-and-salt).
 - On **opening** a database all cipher configuration parameters given in the URI query string are used to set the **default** cipher configuration of the database connection. On **attaching** a database the cipher configuration parameters given in the URI query string will be used for the attached database, but will not change the defaults of the main database connection.
 - An attempt to attach a database that uses a VFS without encryption support with a key results in an error. The key can no longer be ignored silently.
 

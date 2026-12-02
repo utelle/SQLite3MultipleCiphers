@@ -60,3 +60,7 @@ Up to version 1.2.5 _SQLite3 Multiple Ciphers_ encrypted the WAL journal frames 
 Beginning with version 1.3.0 the encryption implementation for WAL journals was modified to be compatible with legacy applications. That is, checksums are now calculated based on the **encrypted** page content.
 
 Unfortunately the new implementation is not compatible with that used up to version 1.2.5. For a transitional period the configuration parameter `mc_legacy_wal` allowed to access WAL journals created by those versions. Since version 2.7.0 this _legacy_ mode for WAL journal encryption is **no longer supported**, and the parameter `mc_legacy_wal` as well as the compile time symbol `SQLITE3MC_LEGACY_WAL` have been removed. WAL journals left behind by versions up to 1.2.5 can only be recovered with a release up to 2.6.x of _SQLite3 Multiple Ciphers_ (using `mc_legacy_wal=1`) before switching to a current version.
+
+### Wrong keys and hot journals
+
+Before a hot rollback journal is replayed, the key is checked against the journal; with a wrong key the journal is retained and `SQLITE_NOTADB` is returned. For [legacy]({{ site.baseurl }}{% link docs/ciphers/cipher_legacy_mode.md %}) ciphers the page size of WAL frames is taken from the WAL header.
