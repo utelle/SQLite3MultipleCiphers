@@ -51,10 +51,11 @@
 #define AES256GCM_KDF_PBKDF2         2
 #define AES256GCM_KDF_DEFAULT        AES256GCM_KDF_ARGON2ID
 
+/* Defaults equivalent to preset=1 */
 #define AES256GCM_TCOST_DEFAULT      2
 #define AES256GCM_MCOST_DEFAULT      (19*1024)
 #define AES256GCM_PCOST_DEFAULT      1
-#define AES256GCM_KDF_ITER           256000
+#define AES256GCM_KDF_ITER_DEFAULT   210000
 
 #define AES256GCM_PRESET_MIN         1
 #define AES256GCM_PRESET_MAX         3
@@ -114,7 +115,7 @@ SQLITE_PRIVATE CipherParams mcAes256GcmParams[] =
   { "tcost",                 AES256GCM_TCOST_DEFAULT,     AES256GCM_TCOST_DEFAULT,     ARGON2_MIN_TIME,        0x7fffffff },
   { "mcost",                 AES256GCM_MCOST_DEFAULT,     AES256GCM_MCOST_DEFAULT,     ARGON2_MIN_MEMORY,      0x7fffffff },
   { "pcost",                 AES256GCM_PCOST_DEFAULT,     AES256GCM_PCOST_DEFAULT,     ARGON2_MIN_LANES,       ARGON2_MAX_LANES },
-  { "kdf_iter",              AES256GCM_KDF_ITER,          AES256GCM_KDF_ITER,          1, 0x7fffffff },
+  { "kdf_iter",              AES256GCM_KDF_ITER_DEFAULT,  AES256GCM_KDF_ITER_DEFAULT,  1,                      0x7fffffff },
   { "algorithm",             AES256GCM_ALGORITHM_DEFAULT, AES256GCM_ALGORITHM_DEFAULT, AES256GCM_ALGORITHM_MIN, AES256GCM_ALGORITHM_MAX, CIPHER_PARAM_FLAG_NAMED_PRAGMA, mcAes256GcmAlgorithmAliases, NULL },
   { "plaintext_header_size", 0,                           0,                           0, 100 /* restrict to db header size */ },
   CIPHER_PARAMS_SENTINEL
