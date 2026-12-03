@@ -202,7 +202,7 @@ AS_IF([test "x$with_editline" != "xno"], [
     AC_CHECK_LIB([edit], [readline], [have_editline_lib=yes], [have_editline_lib=no])
   ])
   AS_IF([test "x$have_editline_lib" != "xyes" && test "x$with_editline" = "xyes"], [
-    AC_MSG_ERROR([editline (libedit) angefordert, aber nicht gefunden])
+    AC_MSG_ERROR([editline (libedit) requested, but not found])
   ])
 ])
 
@@ -212,14 +212,14 @@ AS_IF([test "x$have_editline_lib" = "xyes"], [
 ], [test "x$with_readline" != "xno"], [
   AC_CHECK_HEADER([readline/readline.h], [have_readline_header=yes], [have_readline_header=no])
   AS_IF([test "x$have_readline_header" = "xyes"], [
-    dnl -lncurses als Fallback für ältere readline-Builds ohne eigene tgetent()
+    dnl -lncurses as fallback for older readline builds without own tgetent()
     AC_CHECK_LIB([readline], [readline], [have_readline_lib=yes], [have_readline_lib=no], [-lncurses])
   ])
   AS_IF([test "x$have_readline_lib" = "xyes"], [
     SHELL_CFLAGS="-DHAVE_READLINE=1"
     SHELL_LIBS="-lreadline -lncurses"
   ], [test "x$with_readline" = "xyes"], [
-    AC_MSG_ERROR([readline angefordert, aber nicht gefunden])
+    AC_MSG_ERROR([readline requested, but not found])
   ])
 ])
 

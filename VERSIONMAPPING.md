@@ -8,6 +8,11 @@ The version entries are grouped by the release year.
 
 | SQLite3MC Version | SQLite Version |
 | :---: | :---: |
+| [2.7.1](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.7.1) | [3.54.1](https://sqlite.org/releaselog/3_54_1.html) |
+| [2.7.0](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.7.0) | [3.54.1](https://sqlite.org/releaselog/3_54_1.html) |
+| [2.6.1](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.6.1) | [3.54.0](https://sqlite.org/releaselog/3_54_0.html) |
+| [2.6.0](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.6.0) | [3.54.0](https://sqlite.org/releaselog/3_54_0.html) |
+| [2.5.1](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.5.1) | [3.53.4](https://sqlite.org/releaselog/3_53_4.html) |
 | [2.5.0](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.5.0) | [3.53.4](https://sqlite.org/releaselog/3_53_4.html) |
 | [2.4.0](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.4.0) | [3.53.4](https://sqlite.org/releaselog/3_53_4.html) |
 | [2.3.6](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.3.6) | [3.53.3](https://sqlite.org/releaselog/3_53_3.html) |
