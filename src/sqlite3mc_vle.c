@@ -82,7 +82,11 @@ static void vle_encrypt(sqlite3_context* ctx, int argc, sqlite3_value** argv);
 static void vle_decrypt(sqlite3_context* ctx, int argc, sqlite3_value** argv);
 static void vle_version(sqlite3_context* ctx, int argc, sqlite3_value** argv);
 
-SQLITE_API int sqlite3_vle_init(sqlite3* db, char** pzErrMsg, const sqlite3_api_routines* pApi);
+/* Built-in extensions (see sqlite3mc.c) define SQLITE_API_EXT as static */
+#ifndef SQLITE_API_EXT
+#define SQLITE_API_EXT SQLITE_API
+#endif
+SQLITE_API_EXT int sqlite3_vle_init(sqlite3* db, char** pzErrMsg, const sqlite3_api_routines* pApi);
 
 static uint32_t
 vle_readU32BE(const unsigned char* p)
@@ -1160,7 +1164,7 @@ vle_version(sqlite3_context* ctx, int argc, sqlite3_value** argv)
 ** ----------------- SQLite Extension Init -----------------
 */
 
-SQLITE_API
+SQLITE_API_EXT
 int sqlite3_vle_init(sqlite3* db, char** pzErrMsg, const sqlite3_api_routines* pApi)
 {
   SQLITE_EXTENSION_INIT2(pApi);
