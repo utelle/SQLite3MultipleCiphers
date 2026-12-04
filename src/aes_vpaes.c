@@ -40,7 +40,7 @@
 **    this list of conditions and the following disclaimer in the documentation
 **    and/or other materials provided with the distribution.
 ** THIS SOFTWARE IS PROVIDED BY THE AUTHOR(S) "AS IS" AND ANY EXPRESS OR IMPLIED
-** WARRANTIES ARE DISCLAIMED. (Full text: Botan's license.txt)
+** WARRANTIES ARE DISCLAIMED. (Full text: licenses/BSD-2-Clause-botan.txt)
 **
 ** The CBC functions are new (not from Botan): encryption processes one
 ** block at a time (CBC is serial), decryption two blocks interleaved.
