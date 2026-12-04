@@ -1989,7 +1989,7 @@ static void t8_damaged_salt(int legacy)
   CHECK(t8_open_salt(legacy, "k", salt, &n) != SQLITE_OK, "damaged salt and damaged page body: rejected");
 
   /* restore the body byte; the first write of page 1 restores the salt in the file */
-  if (f = fopen(DBFILE, "r+b"))
+  if ((f = fopen(DBFILE, "r+b")) != NULL)
   {
     b ^= 0xFF;
     fseek(f, 100, SEEK_SET); fwrite(&b, 1, 1, f);
