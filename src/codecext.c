@@ -1089,6 +1089,19 @@ leave_rekey:
     /* Remove codec for unencrypted database */
     sqlite3mcSetCodec(db, zDbName, dbFileName, NULL);
   }
+  if (rc != SQLITE_OK && sqlite3BtreeTxnState(pBt) == SQLITE_TXN_NONE)
+  {
+    /*
+    ** A failed commit can leave a hot journal behind. Play it back now, while the
+    ** original key and key salt are still held in memory. After the connection is
+    ** closed the salt would be read from page 1, which may already be overwritten.
+    ** The result is ignored: the error of the rekey is reported.
+    */
+    if (sqlite3BtreeBeginTrans(pBt, 0, 0) == SQLITE_OK)
+    {
+      sqlite3BtreeCommit(pBt);
+    }
+  }
   if (rc != SQLITE_OK)
   {
     if (err == NULL)
