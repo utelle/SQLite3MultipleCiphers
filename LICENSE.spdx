@@ -4,3 +4,5 @@ PackageName: SQLite3MultipleCiphers
 PackageOriginator: Ulrich Telle
 PackageHomePage: https://github.com/utelle/SQLite3MultipleCiphers
 PackageLicenseDeclared: MIT
+PackageLicenseConcluded: MIT AND ISC AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND (CC0-1.0 OR Apache-2.0) AND blessing
+PackageLicenseComments: <text>The package as a whole is distributed under the MIT License. It contains third-party code under the licenses listed in PackageLicenseConcluded and code placed in the public domain. See THIRD_PARTY_NOTICES.md and the directory licenses for details.</text>
