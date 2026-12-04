@@ -47,7 +47,7 @@ OPTION(SQLITE_SHELL_IS_UTF8 "Shell command line arguments in UTF-8 encoding" ON)
 OPTION(SQLITE3MC_VLE "Enable extension 'sqlite3mc_vle' (Value Level Encryption)" ON)
 
 # Options for library only
-OPTION(SQLITE_ENABLE_FILEIO "Enable extension 'fileio'" ON)
+OPTION(SQLITE_ENABLE_FILEIO "Enable extension 'fileio'" OFF)
 OPTION(SQLITE_ENABLE_REGEXP "Enable extension 'regexp'" ON)
 OPTION(SQLITE_ENABLE_SERIES "Enable extension 'series'" ON)
 OPTION(SQLITE_ENABLE_SHA3 "Enable extension 'sha3'" ON)
