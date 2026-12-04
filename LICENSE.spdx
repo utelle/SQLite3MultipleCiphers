@@ -1,8 +1,20 @@
-SPDXVersion: SPDX-2.1
+SPDXVersion: SPDX-2.3
 DataLicense: CC0-1.0
+SPDXID: SPDXRef-DOCUMENT
+DocumentName: SQLite3MultipleCiphers
+DocumentNamespace: https://github.com/utelle/SQLite3MultipleCiphers/spdx/a571a49d-f4fc-4f25-a1f6-fdacd87de02a
+Creator: Person: Ulrich Telle
+Created: 2026-12-04T13:35:14Z
+
 PackageName: SQLite3MultipleCiphers
-PackageOriginator: Ulrich Telle
+SPDXID: SPDXRef-Package-SQLite3MultipleCiphers
+PackageOriginator: Person: Ulrich Telle
+PackageDownloadLocation: git+https://github.com/utelle/SQLite3MultipleCiphers.git
+FilesAnalyzed: false
 PackageHomePage: https://github.com/utelle/SQLite3MultipleCiphers
-PackageLicenseDeclared: MIT
 PackageLicenseConcluded: MIT AND ISC AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND (CC0-1.0 OR Apache-2.0) AND blessing
+PackageLicenseDeclared: MIT
 PackageLicenseComments: <text>The package as a whole is distributed under the MIT License. It contains third-party code under the licenses listed in PackageLicenseConcluded and code placed in the public domain. See THIRD_PARTY_NOTICES.md and the directory licenses for details.</text>
+PackageCopyrightText: <text>Copyright (c) 2019-2026 Ulrich Telle. For the copyright of third-party components see THIRD_PARTY_NOTICES.md.</text>
+
+Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-Package-SQLite3MultipleCiphers

@@ -32,7 +32,8 @@ The original license files of the projects _libaegis_, _libsodium_, _ascon-c_, _
 | Rijndael | `rijndael.c`, `rijndael.h` | Szymon Stefanek; original code by Antoon Bosselaers, Vincent Rijmen, Paulo Barreto | public domain | - |
 | ChaCha20/Poly1305 (sqleet variant) | `chacha20poly1305.c` | taken from the sqleet project (resilar) | public domain | - |
 | ChaCha20 reference code | `chacha20/src/ref/` | D. J. Bernstein | public domain | - |
-| SQLite and SQLite extensions | `sqlite3.c`, `sqlite3.h`, `sqlite3ext.h`, `shell.c`, `tclsqlite.c`, `carray.c`, `compress.c`, `csv.c`, `fileio.c`, `regexp.c`, `series.c`, `shathree.c`, `sqlar.c`, `uuid.c`, `zipfile.c`, `windirent.h`, `btreecopyfile.c`, `rekeyvacuum.c` | The SQLite authors | public domain | - |
+| SQLite and SQLite extensions | `sqlite3.c`, `sqlite3.h`, `sqlite3ext.h`, `shell.c`, `tclsqlite.c`, `carray.c`, `compress.c`, `csv.c`, `fileio.c`, `regexp.c`, `series.c`, `shathree.c`, `sqlar.c`, `uuid.c`, `zipfile.c`, `windirent.h` | The SQLite authors | public domain | - |
+| Functions of SQLite, adapted | `btreecopyfile.c`, `rekeyvacuum.c` | The SQLite authors; adjustments for **SQLite3 Multiple Ciphers** | public domain | - |
 | VSV virtual table | `vsv.c` | Keith Medcalf (modifications), based on SQLite's `csv.c` | public domain | - |
 | extensionfunctions | `extensionfunctions.c` | Liam Healy | no license information in the file; posted to the SQLite mailing list, assumed to be public domain | - |
 
@@ -52,6 +53,8 @@ file header, further contributors, for example Markus Trossbach) and licensed un
 - **Argon2**: The license can be chosen: CC0 1.0 Universal or Apache License 2.0.
   The reference implementation includes BLAKE2 code under the same terms.
 - **BearSSL**: Only the files `aes_ct*.c` and `inner.h` are used (backend of the AES implementation `aes_core.c`).
+- **btreecopyfile.c** and **rekeyvacuum.c** are copies of the SQLite functions `sqlite3BtreeCopyFile` and `sqlite3RunVacuum`
+  with small patches that are needed for rekeying a database.
 - **Botan**: `aes_vpaes.c` is a C port of Botan's `src/lib/block/aes/aes_vperm/aes_vperm.cpp`. The ported code remains
   under the Simplified BSD License (BSD-2-Clause). Botan's code is based on public domain x86-64 assembly written by
   Mike Hamburg. The parts added for **SQLite3 Multiple Ciphers** are licensed under the MIT License.
@@ -64,6 +67,12 @@ The following files are used to configure and build the package. They are not co
 | :--- | :--- | :--- |
 | `autoconf/autosetup/` | (c) WorkWare Systems and others | BSD-2-Clause, see [autoconf/autosetup/LICENSE](autoconf/autosetup/LICENSE); individual files may state their own terms |
 | `admin/build-aux/`, `admin/m4/` (GNU Autotools helper files) | Free Software Foundation, X Consortium and others | as stated in the individual files |
+
+## Logo
+
+The file `signpath-logo.svg` is the logo of SignPath (source: https://signpath.org/assets/logo.svg), slightly modified
+to be displayed properly. It is used in the readme file to refer to SignPath, which provides free code signing for the
+Windows binaries. The logo is not covered by the MIT License of this package; the rights remain with its owner.
 
 ## License texts
 
