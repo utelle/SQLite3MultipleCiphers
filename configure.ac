@@ -18,8 +18,8 @@ AM_MAINTAINER_MODE([enable])
 AM_SILENT_RULES([yes])
 
 LT_INIT()
-AC_PROG_CXX
-AC_LANG(C++)
+AC_PROG_CC
+AC_LANG(C)
 
 AC_ARG_ENABLE(sqlite-debug,
     [  --enable-sqlite-debug  Enable SQLite Debug assertions
