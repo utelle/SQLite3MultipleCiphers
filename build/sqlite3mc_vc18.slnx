@@ -17,8 +17,22 @@
   </Project>
   <Project Path="sqlite3mc_vc18_shellicu.vcxproj" Id="D2CF021B-BEB3-C370-2714-BEC31317AEF2">
   </Project>
+  <Project Path="sqlite3mc_vc18_test_aes.vcxproj" Id="91A88741-7D8C-4897-E6EC-42EAD2EF3219">
+  </Project>
+  <Project Path="sqlite3mc_vc18_test_crash.vcxproj" Id="69253FC2-55B4-C88B-FED2-DC86EA40D931">
+  </Project>
   <Project Path="sqlite3mc_vc18_test_crypto.vcxproj" Id="D9F0300A-455D-EC04-0E51-84627A7C0E6D">
   </Project>
+  <Project Path="sqlite3mc_vc18_test_oom.vcxproj" Id="63E58741-4FC9-4897-B829-43EAA42C3319">
+  </Project>
+  <Project Path="sqlite3mc_vc18_test_rekey.vcxproj" Id="D89C47C3-C42B-D18C-6D4A-E58759B8E132">
+  </Project>
   <Project Path="sqlite3mc_vc18_test_tempfile.vcxproj" Id="2EF8D405-9A2F-1D9D-A339-81C00FF04396">
+  </Project>
+  <Project Path="sqlite3mc_vc18_test_thread.vcxproj" Id="90A61F31-FC12-DB2B-C506-73893132FD93">
+  </Project>
+  <Project Path="sqlite3mc_vc18_test_vfsstack.vcxproj" Id="1DA68F39-89DD-D7D0-92E7-3BF4FE9DFEC9">
+  </Project>
+  <Project Path="sqlite3mc_vc18_test_zeropage.vcxproj" Id="3501FD9A-A138-4532-AA42-A95516F96B2B">
   </Project>
 </Solution>

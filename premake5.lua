@@ -186,7 +186,7 @@ project "sqlite3mc_dll"
     "SQLITE_ENABLE_SHA3=1",
     "SQLITE_ENABLE_CARRAY=1",
     "SQLITE_ENABLE_PERCENTILE=1",
-    "SQLITE_ENABLE_FILEIO=1",
+--    "SQLITE_ENABLE_FILEIO=1",
     "SQLITE_ENABLE_SERIES=1",
     "SQLITE_ENABLE_UUID=1",
     "SQLITE_ENABLE_REGEXP=1",
@@ -460,7 +460,7 @@ project "sqlite3mc_dllicu"
     "SQLITE_ENABLE_SHA3=1",
     "SQLITE_ENABLE_CARRAY=1",
     "SQLITE_ENABLE_PERCENTILE=1",
-    "SQLITE_ENABLE_FILEIO=1",
+--    "SQLITE_ENABLE_FILEIO=1",
     "SQLITE_ENABLE_SERIES=1",
     "SQLITE_ENABLE_UUID=1",
     "SQLITE_ENABLE_REGEXP=1",
@@ -569,6 +569,116 @@ project "sqlite3mc_shellicu"
       targetdir "bin/gcc/lib/release"
     end
 
+-- TEST APPLICATIONS
+
+-- SQLite3 Test AES
+project "sqlite3mc_test_aes"
+  kind "ConsoleApp"
+  language "C++"
+
+  if (is_msvc) then
+    local prj = project()
+    prj.filename = "sqlite3mc_" .. vc_with_ver .. "_test_aes"
+    if (msvc_useProps) then
+      wxUseProps(true)
+    end
+  else
+    toolset("gcc")
+  end
+  makesettings { "include config.gcc" }
+
+  vpaths {
+    ["Header Files"] = { "**.h" },
+    ["Source Files"] = { "**.c", "**.rc" }
+  }
+  files { "test/aestest.c", "src/sqlite3mc_test.rc" }
+  characterset ("Unicode")
+  staticruntime "On"
+  includedirs { "src", "src/aegis/include", "src/argon2/include" }
+
+  location( BUILDDIR )
+
+  defines {
+    "SQLITE3MC_USE_MINIZ=$(SQLITE3MC_USE_MINIZ)",
+    "SQLITE_SHELL_IS_UTF8=1",
+    "SQLITE_ENABLE_SESSION=1",
+    "SQLITE_ENABLE_DBPAGE_VTAB=1"
+  }
+
+  -- Intermediate directory
+  if (is_msvc) then
+    objdir (BUILDDIR .. "/obj/" .. vc_with_ver)
+  else
+    objdir (BUILDDIR .. "/obj/gcc")
+  end
+  -- Target directory
+  filter { "configurations:Debug*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/debug")
+    else
+      targetdir "bin/gcc/lib/debug"
+    end
+  filter { "configurations:Release*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/release")
+    else
+      targetdir "bin/gcc/lib/release"
+    end
+
+-- SQLite3 Test Crash
+project "sqlite3mc_test_crash"
+  kind "ConsoleApp"
+  language "C++"
+
+  if (is_msvc) then
+    local prj = project()
+    prj.filename = "sqlite3mc_" .. vc_with_ver .. "_test_crash"
+    if (msvc_useProps) then
+      wxUseProps(true)
+    end
+  else
+    toolset("gcc")
+  end
+  makesettings { "include config.gcc" }
+
+  vpaths {
+    ["Header Files"] = { "**.h" },
+    ["Source Files"] = { "**.c", "**.rc" }
+  }
+  files { "test/crashtest.c", "src/sqlite3mc_test.rc" }
+  characterset ("Unicode")
+  staticruntime "On"
+  includedirs { "src", "src/aegis/include", "src/argon2/include" }
+
+  location( BUILDDIR )
+
+  defines {
+    "SQLITE3MC_USE_MINIZ=$(SQLITE3MC_USE_MINIZ)",
+    "SQLITE_SHELL_IS_UTF8=1",
+    "SQLITE_ENABLE_SESSION=1",
+    "SQLITE_ENABLE_DBPAGE_VTAB=1"
+  }
+
+  -- Intermediate directory
+  if (is_msvc) then
+    objdir (BUILDDIR .. "/obj/" .. vc_with_ver)
+  else
+    objdir (BUILDDIR .. "/obj/gcc")
+  end
+  -- Target directory
+  filter { "configurations:Debug*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/debug")
+    else
+      targetdir "bin/gcc/lib/debug"
+    end
+  filter { "configurations:Release*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/release")
+    else
+      targetdir "bin/gcc/lib/release"
+    end
+
 -- SQLite3 Test Crypto
 project "sqlite3mc_test_crypto"
   kind "ConsoleApp"
@@ -623,7 +733,115 @@ project "sqlite3mc_test_crypto"
       targetdir "bin/gcc/lib/release"
     end
 
--- SQLite3 Test Tempfile
+-- SQLite3 Test OOM
+project "sqlite3mc_test_oom"
+  kind "ConsoleApp"
+  language "C++"
+
+  if (is_msvc) then
+    local prj = project()
+    prj.filename = "sqlite3mc_" .. vc_with_ver .. "_test_oom"
+    if (msvc_useProps) then
+      wxUseProps(true)
+    end
+  else
+    toolset("gcc")
+  end
+  makesettings { "include config.gcc" }
+
+  vpaths {
+    ["Header Files"] = { "**.h" },
+    ["Source Files"] = { "**.c", "**.rc" }
+  }
+  files { "test/oomtest.c", "src/sqlite3mc_test.rc" }
+  characterset ("Unicode")
+  staticruntime "On"
+  includedirs { "src", "src/aegis/include", "src/argon2/include" }
+
+  location( BUILDDIR )
+
+  defines {
+    "SQLITE3MC_USE_MINIZ=$(SQLITE3MC_USE_MINIZ)",
+    "SQLITE_SHELL_IS_UTF8=1",
+    "SQLITE_ENABLE_SESSION=1",
+    "SQLITE_ENABLE_DBPAGE_VTAB=1"
+  }
+
+  -- Intermediate directory
+  if (is_msvc) then
+    objdir (BUILDDIR .. "/obj/" .. vc_with_ver)
+  else
+    objdir (BUILDDIR .. "/obj/gcc")
+  end
+  -- Target directory
+  filter { "configurations:Debug*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/debug")
+    else
+      targetdir "bin/gcc/lib/debug"
+    end
+  filter { "configurations:Release*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/release")
+    else
+      targetdir "bin/gcc/lib/release"
+    end
+
+-- SQLite3 Test Rekey
+project "sqlite3mc_test_rekey"
+  kind "ConsoleApp"
+  language "C++"
+
+  if (is_msvc) then
+    local prj = project()
+    prj.filename = "sqlite3mc_" .. vc_with_ver .. "_test_rekey"
+    if (msvc_useProps) then
+      wxUseProps(true)
+    end
+  else
+    toolset("gcc")
+  end
+  makesettings { "include config.gcc" }
+
+  vpaths {
+    ["Header Files"] = { "**.h" },
+    ["Source Files"] = { "**.c", "**.rc" }
+  }
+  files { "test/rekeytest.c", "src/sqlite3mc_test.rc" }
+  characterset ("Unicode")
+  staticruntime "On"
+  includedirs { "src", "src/aegis/include", "src/argon2/include" }
+
+  location( BUILDDIR )
+
+  defines {
+    "SQLITE3MC_USE_MINIZ=$(SQLITE3MC_USE_MINIZ)",
+    "SQLITE_SHELL_IS_UTF8=1",
+    "SQLITE_ENABLE_SESSION=1",
+    "SQLITE_ENABLE_DBPAGE_VTAB=1"
+  }
+
+  -- Intermediate directory
+  if (is_msvc) then
+    objdir (BUILDDIR .. "/obj/" .. vc_with_ver)
+  else
+    objdir (BUILDDIR .. "/obj/gcc")
+  end
+  -- Target directory
+  filter { "configurations:Debug*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/debug")
+    else
+      targetdir "bin/gcc/lib/debug"
+    end
+  filter { "configurations:Release*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/release")
+    else
+      targetdir "bin/gcc/lib/release"
+    end
+
+-- SQLite3 Test tempfile
 project "sqlite3mc_test_tempfile"
   kind "ConsoleApp"
   language "C++"
@@ -644,6 +862,170 @@ project "sqlite3mc_test_tempfile"
     ["Source Files"] = { "**.c", "**.rc" }
   }
   files { "test/tempfiletest.c", "src/sqlite3mc_test.rc" }
+  characterset ("Unicode")
+  staticruntime "On"
+  includedirs { "src", "src/aegis/include", "src/argon2/include" }
+
+  location( BUILDDIR )
+
+  defines {
+    "SQLITE3MC_USE_MINIZ=$(SQLITE3MC_USE_MINIZ)",
+    "SQLITE_SHELL_IS_UTF8=1",
+    "SQLITE_ENABLE_SESSION=1",
+    "SQLITE_ENABLE_DBPAGE_VTAB=1"
+  }
+
+  -- Intermediate directory
+  if (is_msvc) then
+    objdir (BUILDDIR .. "/obj/" .. vc_with_ver)
+  else
+    objdir (BUILDDIR .. "/obj/gcc")
+  end
+  -- Target directory
+  filter { "configurations:Debug*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/debug")
+    else
+      targetdir "bin/gcc/lib/debug"
+    end
+  filter { "configurations:Release*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/release")
+    else
+      targetdir "bin/gcc/lib/release"
+    end
+
+-- SQLite3 Test thread
+project "sqlite3mc_test_thread"
+  kind "ConsoleApp"
+  language "C++"
+
+  if (is_msvc) then
+    local prj = project()
+    prj.filename = "sqlite3mc_" .. vc_with_ver .. "_test_thread"
+    if (msvc_useProps) then
+      wxUseProps(true)
+    end
+  else
+    toolset("gcc")
+  end
+  makesettings { "include config.gcc" }
+
+  vpaths {
+    ["Header Files"] = { "**.h" },
+    ["Source Files"] = { "**.c", "**.rc" }
+  }
+  files { "test/threadtest.c", "src/sqlite3mc_test.rc" }
+  characterset ("Unicode")
+  staticruntime "On"
+  includedirs { "src", "src/aegis/include", "src/argon2/include" }
+
+  location( BUILDDIR )
+
+  defines {
+    "SQLITE3MC_USE_MINIZ=$(SQLITE3MC_USE_MINIZ)",
+    "SQLITE_SHELL_IS_UTF8=1",
+    "SQLITE_ENABLE_SESSION=1",
+    "SQLITE_ENABLE_DBPAGE_VTAB=1"
+  }
+
+  -- Intermediate directory
+  if (is_msvc) then
+    objdir (BUILDDIR .. "/obj/" .. vc_with_ver)
+  else
+    objdir (BUILDDIR .. "/obj/gcc")
+  end
+  -- Target directory
+  filter { "configurations:Debug*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/debug")
+    else
+      targetdir "bin/gcc/lib/debug"
+    end
+  filter { "configurations:Release*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/release")
+    else
+      targetdir "bin/gcc/lib/release"
+    end
+
+
+
+-- SQLite3 Test VFS stack
+project "sqlite3mc_test_vfsstack"
+  kind "ConsoleApp"
+  language "C++"
+
+  if (is_msvc) then
+    local prj = project()
+    prj.filename = "sqlite3mc_" .. vc_with_ver .. "_test_vfsstack"
+    if (msvc_useProps) then
+      wxUseProps(true)
+    end
+  else
+    toolset("gcc")
+  end
+  makesettings { "include config.gcc" }
+
+  vpaths {
+    ["Header Files"] = { "**.h" },
+    ["Source Files"] = { "**.c", "**.rc" }
+  }
+  files { "test/vfsstacktest.c", "src/sqlite3mc_test.rc" }
+  characterset ("Unicode")
+  staticruntime "On"
+  includedirs { "src", "src/aegis/include", "src/argon2/include" }
+
+  location( BUILDDIR )
+
+  defines {
+    "SQLITE3MC_USE_MINIZ=$(SQLITE3MC_USE_MINIZ)",
+    "SQLITE_SHELL_IS_UTF8=1",
+    "SQLITE_ENABLE_SESSION=1",
+    "SQLITE_ENABLE_DBPAGE_VTAB=1"
+  }
+
+  -- Intermediate directory
+  if (is_msvc) then
+    objdir (BUILDDIR .. "/obj/" .. vc_with_ver)
+  else
+    objdir (BUILDDIR .. "/obj/gcc")
+  end
+  -- Target directory
+  filter { "configurations:Debug*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/debug")
+    else
+      targetdir "bin/gcc/lib/debug"
+    end
+  filter { "configurations:Release*" }
+    if (is_msvc) then
+      targetdir ("bin/" .. vc_with_ver .. "/lib/release")
+    else
+      targetdir "bin/gcc/lib/release"
+    end
+
+-- SQLite3 Test zeropage
+project "sqlite3mc_test_zeropage"
+  kind "ConsoleApp"
+  language "C++"
+
+  if (is_msvc) then
+    local prj = project()
+    prj.filename = "sqlite3mc_" .. vc_with_ver .. "_test_zeropage"
+    if (msvc_useProps) then
+      wxUseProps(true)
+    end
+  else
+    toolset("gcc")
+  end
+  makesettings { "include config.gcc" }
+
+  vpaths {
+    ["Header Files"] = { "**.h" },
+    ["Source Files"] = { "**.c", "**.rc" }
+  }
+  files { "test/zeropagetest.c", "src/sqlite3mc_test.rc" }
   characterset ("Unicode")
   staticruntime "On"
   includedirs { "src", "src/aegis/include", "src/argon2/include" }

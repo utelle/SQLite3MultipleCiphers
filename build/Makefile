@@ -15,8 +15,15 @@ ifeq ($(config),debug_win32)
   sqlite3mc_libicu_config = debug_win32
   sqlite3mc_dllicu_config = debug_win32
   sqlite3mc_shellicu_config = debug_win32
+  sqlite3mc_test_aes_config = debug_win32
+  sqlite3mc_test_crash_config = debug_win32
   sqlite3mc_test_crypto_config = debug_win32
+  sqlite3mc_test_oom_config = debug_win32
+  sqlite3mc_test_rekey_config = debug_win32
   sqlite3mc_test_tempfile_config = debug_win32
+  sqlite3mc_test_thread_config = debug_win32
+  sqlite3mc_test_vfsstack_config = debug_win32
+  sqlite3mc_test_zeropage_config = debug_win32
 
 else ifeq ($(config),debug_x64)
   sqlite3mc_lib_config = debug_x64
@@ -25,8 +32,15 @@ else ifeq ($(config),debug_x64)
   sqlite3mc_libicu_config = debug_x64
   sqlite3mc_dllicu_config = debug_x64
   sqlite3mc_shellicu_config = debug_x64
+  sqlite3mc_test_aes_config = debug_x64
+  sqlite3mc_test_crash_config = debug_x64
   sqlite3mc_test_crypto_config = debug_x64
+  sqlite3mc_test_oom_config = debug_x64
+  sqlite3mc_test_rekey_config = debug_x64
   sqlite3mc_test_tempfile_config = debug_x64
+  sqlite3mc_test_thread_config = debug_x64
+  sqlite3mc_test_vfsstack_config = debug_x64
+  sqlite3mc_test_zeropage_config = debug_x64
 
 else ifeq ($(config),release_win32)
   sqlite3mc_lib_config = release_win32
@@ -35,8 +49,15 @@ else ifeq ($(config),release_win32)
   sqlite3mc_libicu_config = release_win32
   sqlite3mc_dllicu_config = release_win32
   sqlite3mc_shellicu_config = release_win32
+  sqlite3mc_test_aes_config = release_win32
+  sqlite3mc_test_crash_config = release_win32
   sqlite3mc_test_crypto_config = release_win32
+  sqlite3mc_test_oom_config = release_win32
+  sqlite3mc_test_rekey_config = release_win32
   sqlite3mc_test_tempfile_config = release_win32
+  sqlite3mc_test_thread_config = release_win32
+  sqlite3mc_test_vfsstack_config = release_win32
+  sqlite3mc_test_zeropage_config = release_win32
 
 else ifeq ($(config),release_x64)
   sqlite3mc_lib_config = release_x64
@@ -45,14 +66,21 @@ else ifeq ($(config),release_x64)
   sqlite3mc_libicu_config = release_x64
   sqlite3mc_dllicu_config = release_x64
   sqlite3mc_shellicu_config = release_x64
+  sqlite3mc_test_aes_config = release_x64
+  sqlite3mc_test_crash_config = release_x64
   sqlite3mc_test_crypto_config = release_x64
+  sqlite3mc_test_oom_config = release_x64
+  sqlite3mc_test_rekey_config = release_x64
   sqlite3mc_test_tempfile_config = release_x64
+  sqlite3mc_test_thread_config = release_x64
+  sqlite3mc_test_vfsstack_config = release_x64
+  sqlite3mc_test_zeropage_config = release_x64
 
 else
   $(error "invalid configuration $(config)")
 endif
 
-PROJECTS := sqlite3mc_lib sqlite3mc_dll sqlite3mc_shell sqlite3mc_libicu sqlite3mc_dllicu sqlite3mc_shellicu sqlite3mc_test_crypto sqlite3mc_test_tempfile
+PROJECTS := sqlite3mc_lib sqlite3mc_dll sqlite3mc_shell sqlite3mc_libicu sqlite3mc_dllicu sqlite3mc_shellicu sqlite3mc_test_aes sqlite3mc_test_crash sqlite3mc_test_crypto sqlite3mc_test_oom sqlite3mc_test_rekey sqlite3mc_test_tempfile sqlite3mc_test_thread sqlite3mc_test_vfsstack sqlite3mc_test_zeropage
 
 .PHONY: all clean help $(PROJECTS) 
 
@@ -94,16 +122,58 @@ ifneq (,$(sqlite3mc_shellicu_config))
 	@${MAKE} --no-print-directory -C . -f sqlite3mc_shellicu.make config=$(sqlite3mc_shellicu_config)
 endif
 
+sqlite3mc_test_aes:
+ifneq (,$(sqlite3mc_test_aes_config))
+	@echo "==== Building sqlite3mc_test_aes ($(sqlite3mc_test_aes_config)) ===="
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_aes.make config=$(sqlite3mc_test_aes_config)
+endif
+
+sqlite3mc_test_crash:
+ifneq (,$(sqlite3mc_test_crash_config))
+	@echo "==== Building sqlite3mc_test_crash ($(sqlite3mc_test_crash_config)) ===="
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_crash.make config=$(sqlite3mc_test_crash_config)
+endif
+
 sqlite3mc_test_crypto:
 ifneq (,$(sqlite3mc_test_crypto_config))
 	@echo "==== Building sqlite3mc_test_crypto ($(sqlite3mc_test_crypto_config)) ===="
 	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_crypto.make config=$(sqlite3mc_test_crypto_config)
 endif
 
+sqlite3mc_test_oom:
+ifneq (,$(sqlite3mc_test_oom_config))
+	@echo "==== Building sqlite3mc_test_oom ($(sqlite3mc_test_oom_config)) ===="
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_oom.make config=$(sqlite3mc_test_oom_config)
+endif
+
+sqlite3mc_test_rekey:
+ifneq (,$(sqlite3mc_test_rekey_config))
+	@echo "==== Building sqlite3mc_test_rekey ($(sqlite3mc_test_rekey_config)) ===="
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_rekey.make config=$(sqlite3mc_test_rekey_config)
+endif
+
 sqlite3mc_test_tempfile:
 ifneq (,$(sqlite3mc_test_tempfile_config))
 	@echo "==== Building sqlite3mc_test_tempfile ($(sqlite3mc_test_tempfile_config)) ===="
 	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_tempfile.make config=$(sqlite3mc_test_tempfile_config)
+endif
+
+sqlite3mc_test_thread:
+ifneq (,$(sqlite3mc_test_thread_config))
+	@echo "==== Building sqlite3mc_test_thread ($(sqlite3mc_test_thread_config)) ===="
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_thread.make config=$(sqlite3mc_test_thread_config)
+endif
+
+sqlite3mc_test_vfsstack:
+ifneq (,$(sqlite3mc_test_vfsstack_config))
+	@echo "==== Building sqlite3mc_test_vfsstack ($(sqlite3mc_test_vfsstack_config)) ===="
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_vfsstack.make config=$(sqlite3mc_test_vfsstack_config)
+endif
+
+sqlite3mc_test_zeropage:
+ifneq (,$(sqlite3mc_test_zeropage_config))
+	@echo "==== Building sqlite3mc_test_zeropage ($(sqlite3mc_test_zeropage_config)) ===="
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_zeropage.make config=$(sqlite3mc_test_zeropage_config)
 endif
 
 clean:
@@ -113,8 +183,15 @@ clean:
 	@${MAKE} --no-print-directory -C . -f sqlite3mc_libicu.make clean
 	@${MAKE} --no-print-directory -C . -f sqlite3mc_dllicu.make clean
 	@${MAKE} --no-print-directory -C . -f sqlite3mc_shellicu.make clean
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_aes.make clean
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_crash.make clean
 	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_crypto.make clean
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_oom.make clean
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_rekey.make clean
 	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_tempfile.make clean
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_thread.make clean
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_vfsstack.make clean
+	@${MAKE} --no-print-directory -C . -f sqlite3mc_test_zeropage.make clean
 
 help:
 	@echo "Usage: make [config=name] [target]"
@@ -134,7 +211,14 @@ help:
 	@echo "   sqlite3mc_libicu"
 	@echo "   sqlite3mc_dllicu"
 	@echo "   sqlite3mc_shellicu"
+	@echo "   sqlite3mc_test_aes"
+	@echo "   sqlite3mc_test_crash"
 	@echo "   sqlite3mc_test_crypto"
+	@echo "   sqlite3mc_test_oom"
+	@echo "   sqlite3mc_test_rekey"
 	@echo "   sqlite3mc_test_tempfile"
+	@echo "   sqlite3mc_test_thread"
+	@echo "   sqlite3mc_test_vfsstack"
+	@echo "   sqlite3mc_test_zeropage"
 	@echo ""
 	@echo "For more information, see https://github.com/premake/premake-core/wiki"
