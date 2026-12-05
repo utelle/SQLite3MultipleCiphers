@@ -81,7 +81,7 @@ SQLITE_PRIVATE void sqlite3mcSecureZeroMemory(void* v, size_t n)
       (defined(__EMSCRIPTEN__) && defined(SQLITE3MC_EMSCRIPTEN_MAJOR) && SQLITE3MC_EMSCRIPTEN_MAJOR >= 3) || defined(__wasi__)
   explicit_bzero(v, n);
 #elif defined(__linux__) && !defined(__GLIBC__) && !defined(__ANDROID__)
-  /* Other C libraries for Linux: musl (1.1.20 and later) have
+  /* Other C libraries for Linux: musl (1.1.20 and later) has
      explicit_bzero(), but not (yet) the C23 memset_explicit(). musl has no
      macro to test for, so this branch must come before the C23 one below,
      which the compiler selects by default from GCC 15 on (-std=gnu23). */

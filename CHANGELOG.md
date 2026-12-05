@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PRAGMA cipher='name{param=value,...}'` selects a cipher scheme and configures several of its parameters at once. Only parameters of the specified cipher scheme are accepted. Presets (e.g. `legacy` of SQLCipher) are applied first, values may be aliases or enclosed in single quotes. Errors in the structure of the list, unknown cipher or parameter names and invalid values are reported as errors; in this case nothing is changed.
 - Add plausibility check of param value alias names
 - Add new cipher scheme `aes256gcm`
+- Cipher scheme `aes256gcm`: parameter `preset` selects predefined key derivation parameters
 - Add preliminary support for SQLCipher 5 (currently in beta phase) - **DO NOT USE FOR PRODUCTION!**
 - Add parameter `revision` for `ascon128` and `aegis`: with `revision=1` the unencrypted header bytes of page 1 are authenticated (default 0, not stored in the file, converted by rekey)
 
@@ -23,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add an option to take all random values directly from the OS
 - Update `libaegis` code to version 0.10.7
 - Changed syntax for raw key material to avoid misinterpreting binary and hexadecimal strings
+- The extension `fileio` (`readfile`, `writefile`, `fsdir`) is no longer enabled in the library by default; the SQLite shell still provides it. Applications that need it have to define `SQLITE_ENABLE_FILEIO=1`
+- The build files no longer require a C++ compiler
 
 ### Fixed
 - Shared cache: the key identity of a shared database file is checked; attaching with a different key is rejected, attaching without key inherits the key; attach is serialized
@@ -32,7 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Malformed `hexkey` at open time is reported; the connection is marked unusable
 - ARM NEON hardware acceleration is only used on little-endian ARM64
 - Patch scripts verify the expected number of hits per stage and strip trailing blanks
-
 - Ciphers `ascon128`, `aegis`, and `aes256gcm`: the reserved size in the database header (offset 20) was not verified against the reserved size of the cipher scheme, so that a modified header byte made SQLite interpret authenticated pages with a wrong usable size. Databases with a wrong value are now rejected (`SQLITE_NOTADB`), unless in recovery mode (`hmac_check=0`).
   The reserved size is also checked for `sqlcipher`, if the byte at offset 20 is not encrypted (like non-legacy mode, or if `plaintext_header_size` is greater or equal 32. For the cipher scheme `rc4` it is checked that **no** reserved bytes are used, because the cipher scheme encrypts always whole pages unconditionally.
 - mcReadDatabaseHeader ignored the result of sqlite3OsFileSize; a failed size query made a short header read look like an empty file, for which a new random salt is generated
@@ -54,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Detect OOM for BLOB and TEXT args in VLE functions
 - a file with version 2 I/O methods and without xShmMap was given the method table with the SHM forwarders (only version 3 was handled); SQLite then accepted WAL mode and called the missing method
 - Fix issue with autovacuum (Don't decrypt pages behind the end of the database file)
+- A failed `PRAGMA rekey` now rolls back a remaining hot journal immediately; removing the encryption could otherwise leave a database that could no longer be opened
+- Build with musl in C23 mode, and with Android API < 34 in C23 mode
+- Added the missing license notice for the AES code derived from Botan
 
 ## [2.7.1] - 2026-11-15
 
