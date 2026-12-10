@@ -7,7 +7,7 @@
 **Added**
 
 - New cipher scheme `aes256gcm` (parameter `preset` selects predefined key derivation parameters).
-- `PRAGMA cipher='name{param=value,...}'` selects a cipher scheme and configures several of its parameters at once.
+- `PRAGMA cipher='name{{param=value,...}}'` selects a cipher scheme and configures several of its parameters at once.
 - New parameter `revision` for `ascon128` and `aegis`: with `revision=1` the unencrypted header bytes of page 1 are authenticated (default 0).
 - Preliminary support for SQLCipher 5 (beta) - **DO NOT USE FOR PRODUCTION!**
 
