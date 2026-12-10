@@ -122,6 +122,7 @@ dolbeau_ssse3_stream_ietf_ext_ref_xor_ic(unsigned char *c, const unsigned char *
     return 0;
 }
 
+SODIUM_API
 struct crypto_stream_chacha20_implementation
     crypto_stream_chacha20_dolbeau_ssse3_implementation = {
         .stream_xor_ic          = dolbeau_ssse3_stream_ref_xor_ic,

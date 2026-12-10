@@ -37,7 +37,7 @@
 static const crypto_stream_chacha20_implementation* sodium_chacha20_implementation =
   &crypto_stream_chacha20_ref_implementation;
 
-int
+SODIUM_API int
 crypto_stream_chacha20_xor_ic(unsigned char *c, const unsigned char *m,
                               unsigned long long mlen,
                               const unsigned char *n, uint64_t ic,
@@ -49,7 +49,7 @@ crypto_stream_chacha20_xor_ic(unsigned char *c, const unsigned char *m,
     return sodium_chacha20_implementation->stream_xor_ic(c, m, mlen, n, ic, k);
 }
 
-int
+SODIUM_API int
 crypto_stream_chacha20_ietf_ext_xor_ic(unsigned char *c, const unsigned char *m,
                                        unsigned long long mlen,
                                        const unsigned char *n, uint32_t ic,
@@ -61,7 +61,7 @@ crypto_stream_chacha20_ietf_ext_xor_ic(unsigned char *c, const unsigned char *m,
     return sodium_chacha20_implementation->stream_ietf_ext_xor_ic(c, m, mlen, n, ic, k);
 }
 
-int
+SODIUM_API int
 crypto_stream_chacha20_ietf_xor_ic(unsigned char *c, const unsigned char *m,
                                    unsigned long long mlen,
                                    const unsigned char *n, uint32_t ic,
@@ -126,7 +126,7 @@ static int gChaCha20HwAccelMax = SQLITE3MC_CHACHA20_HWACCL_OFF;
 static int gChaCha20HwAccelAuto = SQLITE3MC_CHACHA20_HWACCL_OFF;
 #endif
 
-SODIUM_EXPORT int
+SODIUM_API int
 sqlite3mcChaCha20HwAccelerated()
 {
   int rc = 0;
@@ -138,7 +138,7 @@ sqlite3mcChaCha20HwAccelerated()
   return gChaCha20HwAccelSelected > 0;
 }
 
-SODIUM_EXPORT const char*
+SODIUM_API const char*
 sqlite3mcChaCha20HwConfig(const char* option)
 {
   int rc;
@@ -198,7 +198,7 @@ sqlite3mcChaCha20HwConfig(const char* option)
   return optionSelected;
 }
 
-SODIUM_EXPORT int
+SODIUM_API int
 crypto_stream_chacha20_pick_best_implementation(void)
 {
 #if defined(SQLITE3MC_TARGET_X86)

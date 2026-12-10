@@ -1750,12 +1750,19 @@ static void lastRowsFunc(sqlite3_context *context, int argc, sqlite3_value **arg
   sqlite3_result_int64(context, sqlite3_changes(db));
 }
 
+#ifndef SQLITE_API
+#define SQLITE_API
+#endif
 /*
 ** This function registered all of the above C functions as SQL
 ** functions.  This should be the only routine in this file with
 ** external linkage.
 */
-SQLITE_API
+/* Built-in extensions (see sqlite3mc.c) define SQLITE_API_EXT as static */
+#ifndef SQLITE_API_EXT
+#define SQLITE_API_EXT SQLITE_API
+#endif
+SQLITE_API_EXT
 int RegisterExtensionFunctions(sqlite3 *db){
   static const struct FuncDef {
      char *zName;

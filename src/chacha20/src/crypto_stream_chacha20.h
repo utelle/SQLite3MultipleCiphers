@@ -26,7 +26,7 @@ extern "C" {
 
 /* ChaCha20 with a 64-bit nonce and a 64-bit counter, as originally designed */
 
-SODIUM_EXPORT
+SODIUM_API
 int crypto_stream_chacha20_xor_ic(unsigned char *c, const unsigned char *m,
                                   unsigned long long mlen,
                                   const unsigned char *n, uint64_t ic,
@@ -40,7 +40,7 @@ int crypto_stream_chacha20_xor_ic(unsigned char *c, const unsigned char *m,
 #define crypto_stream_chacha20_ietf_MESSAGEBYTES_MAX \
     SODIUM_MIN(SODIUM_SIZE_MAX, 64ULL * (1ULL << 32))
 
-SODIUM_EXPORT
+SODIUM_API
 int crypto_stream_chacha20_ietf_xor_ic(unsigned char *c, const unsigned char *m,
                                        unsigned long long mlen,
                                        const unsigned char *n, uint32_t ic,

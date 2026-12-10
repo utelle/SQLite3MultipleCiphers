@@ -149,6 +149,7 @@ dolbeau_neon_stream_ietf_ext_neon_xor_ic(unsigned char *c, const unsigned char *
     return 0;
 }
 
+SODIUM_API
 struct crypto_stream_chacha20_implementation
     crypto_stream_chacha20_dolbeau_neon_implementation = {
         .stream_xor_ic          = dolbeau_neon_stream_neon_xor_ic,

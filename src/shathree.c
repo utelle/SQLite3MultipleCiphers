@@ -825,7 +825,11 @@ static void sha3AggFinal(sqlite3_context *context){
 #ifndef SQLITE_API
 #define SQLITE_API
 #endif
-SQLITE_API
+/* Built-in extensions (see sqlite3mc.c) define SQLITE_API_EXT as static */
+#ifndef SQLITE_API_EXT
+#define SQLITE_API_EXT SQLITE_API
+#endif
+SQLITE_API_EXT
 int sqlite3_shathree_init(
   sqlite3 *db,
   char **pzErrMsg,

@@ -1,3 +1,34 @@
+/*
+** Name:        libchacha20.c
+** Purpose:     Amalgamation of chacha20 and poly1305 code from the libsodium library
+** Copyright:   (c) 2026 Ulrich Telle
+** SPDX-License-Identifier: MIT
+*/
+
+/* Namespacing to avoid conflicts with libsodium */
+
+#define crypto_stream_chacha20_xor_ic                         sqlite3mc_crypto_stream_chacha20_xor_ic
+#define crypto_stream_chacha20_ietf_xor_ic                    sqlite3mc_crypto_stream_chacha20_ietf_xor_ic
+#define crypto_stream_chacha20_ietf_ext_xor_ic                sqlite3mc_crypto_stream_chacha20_ietf_ext_xor_ic
+#define crypto_stream_chacha20_ietf_ext                       sqlite3mc_crypto_stream_chacha20_ietf_ext
+#define crypto_stream_chacha20_pick_best_implementation       sqlite3mc_crypto_stream_chacha20_pick_best_implementation
+#define crypto_stream_chacha20_ref_implementation             sqlite3mc_crypto_stream_chacha20_ref_implementation
+#define crypto_stream_chacha20_dolbeau_ssse3_implementation   sqlite3mc_crypto_stream_chacha20_dolbeau_ssse3_implementation
+#define crypto_stream_chacha20_dolbeau_avx2_implementation    sqlite3mc_crypto_stream_chacha20_dolbeau_avx2_implementation
+#define crypto_stream_chacha20_dolbeau_avx512_implementation  sqlite3mc_crypto_stream_chacha20_dolbeau_avx512_implementation
+#define crypto_stream_chacha20_dolbeau_neon_implementation    sqlite3mc_crypto_stream_chacha20_dolbeau_neon_implementation
+#define crypto_onetimeauth_poly1305_donna_implementation      sqlite3mc_crypto_onetimeauth_poly1305_donna_implementation
+#define crypto_onetimeauth_poly1305_sse2_implementation       sqlite3mc_crypto_onetimeauth_poly1305_sse2_implementation
+
+#ifndef SODIUM_API
+#if defined(__GNUC__) || defined(__clang__)
+/* Internal linkage; "unused" avoids warnings for tables/functions not referenced in every configuration */
+#define SODIUM_API static __attribute__((unused))
+#else
+#define SODIUM_API static
+#endif
+#endif
+
 #define SODIUM_STATIC
 
 static void

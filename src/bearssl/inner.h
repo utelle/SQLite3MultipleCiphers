@@ -5,8 +5,9 @@
 */
 
 /*
-** This header provides only what the unmodified BearSSL files aes_ct64.c,
-** aes_ct64_enc.c and aes_ct64_dec.c need. All functions are declared
+** This header provides only what the unmodified BearSSL files aes_ct.c,
+** aes_ct_enc.c, aes_ct_dec.c (32-bit words) and aes_ct64.c, aes_ct64_enc.c,
+** aes_ct64_dec.c (64-bit words) need. All functions are declared
 ** static: the BearSSL files define them without a storage-class specifier,
 ** so they inherit internal linkage from these declarations (C99 6.2.2)
 ** and do not clash with other code when linked.
@@ -63,8 +64,21 @@ br_range_enc32le(void* dst, const uint32_t* v, size_t num)
   }
 }
 
+/* Bitsliced constant-time AES on 32-bit words (see the BearSSL sources) */
+
+#ifdef AES_HAVE_CT32
+static void br_aes_ct_ortho(uint32_t* q);
+static void br_aes_ct_bitslice_Sbox(uint32_t* q);
+static void br_aes_ct_bitslice_invSbox(uint32_t* q);
+static void br_aes_ct_bitslice_encrypt(unsigned num_rounds, const uint32_t* skey, uint32_t* q);
+static void br_aes_ct_bitslice_decrypt(unsigned num_rounds, const uint32_t* skey, uint32_t* q);
+static unsigned br_aes_ct_keysched(uint32_t* comp_skey, const void* key, size_t key_len);
+static void br_aes_ct_skey_expand(uint32_t* skey, unsigned num_rounds, const uint32_t* comp_skey);
+#endif /* AES_HAVE_CT32 */
+
 /* Bitsliced constant-time AES on 64-bit words (see the BearSSL sources) */
 
+#ifdef AES_HAVE_CT64
 static void br_aes_ct64_ortho(uint64_t* q);
 static void br_aes_ct64_interleave_in(uint64_t* q0, uint64_t* q1, const uint32_t* w);
 static void br_aes_ct64_interleave_out(uint32_t* w, uint64_t q0, uint64_t q1);
@@ -74,5 +88,6 @@ static void br_aes_ct64_bitslice_encrypt(unsigned num_rounds, const uint64_t* sk
 static void br_aes_ct64_bitslice_decrypt(unsigned num_rounds, const uint64_t* skey, uint64_t* q);
 static unsigned br_aes_ct64_keysched(uint64_t* comp_skey, const void* key, size_t key_len);
 static void br_aes_ct64_skey_expand(uint64_t* skey, unsigned num_rounds, const uint64_t* comp_skey);
+#endif /* AES_HAVE_CT64 */
 
 #endif /* SQLITE3MC_BEARSSL_INNER_H_ */

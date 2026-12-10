@@ -14,6 +14,7 @@ typedef struct crypto_stream_chacha20_implementation {
                                   const unsigned char *k);
 } crypto_stream_chacha20_implementation;
 
+SODIUM_API
 int crypto_stream_chacha20_pick_best_implementation(void);
 
 #endif
