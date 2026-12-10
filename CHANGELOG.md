@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-10
+
+### Security
+
+- Fixed symbol collision with _libsodium_ ([GHSA-r3rv-3mw2-rv5c](https://github.com/utelle/SQLite3MultipleCiphers/security/advisories/GHSA-r3rv-3mw2-rv5c), CVE requested). Since version 2.6.0, the ChaCha20/Poly1305 code derived from _libsodium_ exported symbols with the same names as _libsodium_. If an application links _SQLite3 Multiple Ciphers_ **statically** together with _libsodium_, _libsodium_ calls of the application could be resolved to the _SQLite3 Multiple Ciphers_ variants, causing crashes or, in the worst case, acceptance of forged authentication tags. Database encryption itself is not affected. Affected versions: 2.6.0, 2.6.1, 2.7.0, 2.7.1. The symbols are now renamed and have internal linkage; the internal _BearSSL_ AES symbols and the extension init functions are hidden as well. The database file format is unchanged.
+
 ### Added
 
 - `PRAGMA cipher='name{param=value,...}'` selects a cipher scheme and configures several of its parameters at once. Only parameters of the specified cipher scheme are accepted. Presets (e.g. `legacy` of SQLCipher) are applied first, values may be aliases or enclosed in single quotes. Errors in the structure of the list, unknown cipher or parameter names and invalid values are reported as errors; in this case nothing is changed.

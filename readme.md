@@ -10,9 +10,8 @@ The code was mainly developed under Windows, but was tested under Linux as well.
 
 ## Version information
 
-- 2.8.0 - *Upcoming (planned for first half of December 2026)*
-  > **Note:** Version 2.8.0 has not been released yet. The current repository trunk is a development snapshot and is **not recommended for production use**. For production, please use the latest official release, [2.7.1](https://github.com/utelle/SQLite3MultipleCiphers/releases/tag/v2.7.1).
-
+- 2.8.0 - December 2026 (*Released 2026-12-10*)
+  - **Security fix:** Symbol collision of the ChaCha20/Poly1305 code with libsodium when linked statically ([GHSA-r3rv-3mw2-rv5c](https://github.com/utelle/SQLite3MultipleCiphers/security/advisories/GHSA-r3rv-3mw2-rv5c)). Affects versions 2.6.0 to 2.7.1; an update is recommended.
   - Added convenience method to specify cipher configuration parameters in `PRAGMA cipher`
   - Added new modern AEAD cipher scheme `aes256gcm`
   - Added preliminary support for SQLCipher 5 (currently in [beta phase](https://www.zetetic.net/blog/2026/10/22/sqlcipher-5.0.0-beta.1/)) - **DO NOT USE FOR PRODUCTION!**

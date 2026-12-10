@@ -1,10 +1,34 @@
 ## Changes since previous release
 
-- Fixed issue #308 - In 64-bit WASM builds random number generation aborts. 32-bit WASM builds are not affected.
-- Fixed issue #309 - `sqlite3_rekey` did not use the transient cipher parameter values, if the old and new cipher scheme were identical. Instead the default values were used. The expected behaviour has been restored.
-- Fixed issue #310 - Call `sqlite3OsFileControlHint` instead of `sqlite3OsFileControl` to check whether a codec is in use. Only `SQLITE_TEST` builds are affected
+**Security**
 
-_An update is recommended._
+- Fixed symbol collision with _libsodium_ ([GHSA-r3rv-3mw2-rv5c](https://github.com/utelle/SQLite3MultipleCiphers/security/advisories/GHSA-r3rv-3mw2-rv5c), CVE requested). Since version 2.6.0, the ChaCha20/Poly1305 code derived from _libsodium_ exported symbols with the same names as _libsodium_. If an application links _SQLite3 Multiple Ciphers_ **statically** together with _libsodium_, _libsodium_ calls of the application could be resolved to the _SQLite3 Multiple Ciphers_ variants, causing crashes or, in the worst case, acceptance of forged authentication tags. Database encryption itself is not affected. Affected versions: 2.6.0, 2.6.1, 2.7.0, 2.7.1. The symbols are now renamed and have internal linkage; the internal _BearSSL_ AES symbols and the extension init functions are hidden as well. The database file format is unchanged.
+
+**Added**
+
+- New cipher scheme `aes256gcm` (parameter `preset` selects predefined key derivation parameters).
+- `PRAGMA cipher='name{param=value,...}'` selects a cipher scheme and configures several of its parameters at once.
+- New parameter `revision` for `ascon128` and `aegis`: with `revision=1` the unencrypted header bytes of page 1 are authenticated (default 0).
+- Preliminary support for SQLCipher 5 (beta) - **DO NOT USE FOR PRODUCTION!**
+
+**Changed**
+
+- Revised AES implementation, unified cipher configuration for all configuration methods (C API, SQL functions, PRAGMAs, URI parameters), updated `libaegis` to 0.10.7.
+- The extension `fileio` is no longer enabled in the library by default (the SQLite shell still provides it). Applications that need it have to define `SQLITE_ENABLE_FILEIO=1`.
+- Changed syntax for raw key material (see change log).
+- The build files no longer require a C++ compiler.
+- Still based on _SQLite_ version **3.54.1**.
+
+**Fixed**
+
+- Shared cache mode: the key of a shared database file is now checked on attach (race condition fixed).
+- Hot journals: the key is verified before replay; `PRAGMA rekey` replays a hot journal first; a failed rekey rolls back a remaining hot journal, so that the database can still be opened.
+- Ciphers `ascon128`, `aegis` and `aes256gcm` now verify the reserved size in the database header; databases with a wrong value are rejected unless in recovery mode (`hmac_check=0`). ChaCha20 additionally verifies page 1 against the cipher salt.
+- Malformed `hexkey` and failed key setup from URI parameters are now reported as errors; the connection is no longer left usable without encryption.
+- Fixed a possible use after free of the cipher configuration and further robustness issues (missing OOM checks, autovacuum, WAL page size for legacy ciphers).
+- Builds with musl (C23 mode), Android API < 34 and Apple clang 21 fixed.
+
+_An update is recommended, in particular for applications that link SQLite3 Multiple Ciphers statically together with libsodium._
 
 Details can be found in the [change log](https://github.com/utelle/SQLite3MultipleCiphers/blob/main/CHANGELOG.md) and the [commit history](https://github.com/utelle/SQLite3MultipleCiphers/commits/main/).
 
