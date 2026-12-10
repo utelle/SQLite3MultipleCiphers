@@ -247,6 +247,16 @@ static int
 mcRegisterCodecExtensions(sqlite3* db, char** pzErrMsg, const sqlite3_api_routines* pApi);
 
 /*
+** Common cipher header
+**
+** Must be included here unconditionally: the amalgamation script expands each
+** header only at its first occurrence. Otherwise its content would end up
+** inside the conditional AES section below (via aes_rijndael.c) and would be
+** missing, if all AES based cipher schemes are disabled.
+*/
+#include "cipher_common.h"
+
+/*
 ** Codec implementation
 */
 #if HAVE_CIPHER_AES_128_CBC || HAVE_CIPHER_AES_256_CBC || HAVE_CIPHER_SQLCIPHER || HAVE_CIPHER_AES256GCM
@@ -404,9 +414,19 @@ int sqlite3_regexp_init(sqlite3* db, char** pzErrMsg, const sqlite3_api_routines
 #endif
 
 #if defined(SQLITE_ENABLE_COMPRESS) || defined(SQLITE_ENABLE_SQLAR) || defined(SQLITE_ENABLE_ZIPFILE)
+
 #if SQLITE3MC_USE_MINIZ != 0
 #include "miniz.c"
 #endif
+
+/*
+** Include the zlib wrapper here, because it is used by COMPRESS, SQLAR and
+** ZIPFILE. Otherwise the amalgamation would contain it only inside the
+** COMPRESS section, and SQLAR or ZIPFILE would fail to compile without
+** COMPRESS (if zlib is used instead of miniz).
+*/
+#include "zlibwrap.h"
+
 #endif
 
 /*
