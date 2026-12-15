@@ -5,7 +5,11 @@
 ** the Poly1305 tag comparison and the parsing of raw keys.
 */
 
+/* Built standalone, or as part of the combined test program testsuite.c,
+** which includes sqlite3mc.c only once for all tests */
+#ifndef SQLITE3MC_TESTSUITE
 #include "sqlite3mc.c"
+#endif
 #include <stdio.h>
 
 /* Builds in which the ChaCha20 and Poly1305 implementations can be selected */
@@ -774,7 +778,7 @@ static void testRawKey(void)
   reportResult("Raw key", "parsing", failures, checks);
 }
 
-int main(void)
+int main(int argc, char** argv)
 {
   printf("%s, SQLite %s\n", sqlite3mc_version(), sqlite3_libversion());
   testAesCbc();
@@ -787,3 +791,9 @@ int main(void)
   printf("%d checks, %d failed\n", totalChecks, failedChecks);
   return (failedChecks == 0) ? 0 : 1;
 }
+
+/* Macros of this test, removed for the next test in testsuite.c */
+#undef HAVE_SELECTABLE_IMPLEMENTATIONS
+#undef MAX_MESSAGE_LENGTH
+#undef ARRAY_COUNT
+#undef LIBSODIUM_CHACHA20

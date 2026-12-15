@@ -169,8 +169,18 @@ sqlite3shell_LDFLAGS += -no-install
 
 endif
 
-# Tests for the cryptographic primitives (not installed, built like the shell).
-check_PROGRAMS = cryptotest tempfiletest oomtest rekeytest threadtest aestest crashtest vfsstacktest zeropagetest
+# Tests (not installed, built like the shell).
+# All tests are combined in one program, which compiles the library only once:
+#   make testsuite && ./testsuite all
+check_PROGRAMS = testsuite
+testsuite_SOURCES = test/testsuite.c
+testsuite_CFLAGS = $(sqlite3shell_CFLAGS)
+testsuite_LDADD = $(sqlite3shell_LDADD)
+testsuite_LDFLAGS = $(sqlite3shell_LDFLAGS)
+
+# The single tests as standalone programs, built only on request
+# (for example: make cryptotest).
+EXTRA_PROGRAMS = cryptotest tempfiletest oomtest rekeytest threadtest aestest crashtest vfsstacktest zeropagetest
 cryptotest_SOURCES = test/cryptotest.c
 cryptotest_CFLAGS = $(sqlite3shell_CFLAGS)
 cryptotest_LDADD = $(sqlite3shell_LDADD)

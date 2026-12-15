@@ -43,7 +43,11 @@
 **   gcc -O1 -g -o rekey_test rekey_commit_fail_test.c \
 **       sqlite3mc_amalgamation.c -DSQLITE_THREADSAFE=1 -lpthread -ldl -lm
 */
+/* Built standalone, or as part of the combined test program testsuite.c,
+** which includes sqlite3mc.c only once for all tests */
+#ifndef SQLITE3MC_TESTSUITE
 #include "sqlite3mc.c"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -2138,3 +2142,12 @@ int main(int argc, char** argv)
          g_failures ? "FAILED" : "ALL TESTS PASSED", g_failures, g_warnings, g_skipped);
   return g_failures ? 1 : 0;
 }
+
+/* Macros of this test, removed for the next test in testsuite.c */
+#undef DBFILE
+#undef OOM_MAX
+#undef CHECK
+#undef GCM_SIV
+#undef GCM_XAES
+#undef PH_CIPHER
+#undef PH_SIZE

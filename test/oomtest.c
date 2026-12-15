@@ -6,7 +6,11 @@
 ** carry its cipher configuration.
 */
 
+/* Built standalone, or as part of the combined test program testsuite.c,
+** which includes sqlite3mc.c only once for all tests */
+#ifndef SQLITE3MC_TESTSUITE
 #include "sqlite3mc.c"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,19 +18,19 @@
 static sqlite3_mem_methods realMethods;
 static int countdown = -1;  /* the allocation that reaches 0 fails */
 
-static int failNow(void)
+static int oomFailNow(void)
 {
   return countdown > 0 && --countdown == 0;
 }
 
 static void* faultMalloc(int n)
 {
-  return failNow() ? 0 : realMethods.xMalloc(n);
+  return oomFailNow() ? 0 : realMethods.xMalloc(n);
 }
 
 static void* faultRealloc(void* p, int n)
 {
-  return failNow() ? 0 : realMethods.xRealloc(p, n);
+  return oomFailNow() ? 0 : realMethods.xRealloc(p, n);
 }
 
 static void installFaultMethods(void)
@@ -61,7 +65,7 @@ static int unexpectedResult(const char* call, int nth, int rc)
   return 1;
 }
 
-int main(void)
+int main(int argc, char** argv)
 {
   char* baseline;
   char* expected;

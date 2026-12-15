@@ -26,7 +26,11 @@
 **   filter   only scenarios whose name contains this text
 */
 
+/* Built standalone, or as part of the combined test program testsuite.c,
+** which includes sqlite3mc.c only once for all tests */
+#ifndef SQLITE3MC_TESTSUITE
 #include "sqlite3mc.c"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -472,8 +476,8 @@ static int imageContains(const Image* img, const char* marker)
 /*
 ** Scenarios
 */
-typedef struct Cipher Cipher;
-struct Cipher
+typedef struct CrashCipher CrashCipher;
+struct CrashCipher
 {
   const char* name;
   const char* keyOld;   /* SQL that selects the cipher and sets the old key */
@@ -482,7 +486,7 @@ struct Cipher
   const char* wrong;    /* SQL for the same cipher with a wrong key */
 };
 
-static const Cipher ciphers[] =
+static const CrashCipher crashCiphers[] =
 {
   { "chacha20",
     "PRAGMA cipher='chacha20'; PRAGMA key='raw:hex:0101010101010101010101010101010101010101010101010101010101010101';",
@@ -538,7 +542,7 @@ static const char* journalModes[] = { "delete", "truncate", "persist", "wal" };
 
 #define DBNAME "crash.db"
 
-static const char* fillSql =
+static const char* crashFillSql =
   "CREATE TABLE t(i INTEGER PRIMARY KEY, x TEXT, y BLOB);"
   "CREATE INDEX tx ON t(x);"
   "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 150)"
@@ -583,7 +587,7 @@ static const char* stateSql =
   "SELECT count(*) || ':' || ifnull(sum(length(x)), 0) || ':' || ifnull(sum(length(y)), 0) || ':' ||"
   " ifnull(sum(i * unicode(substr(x, 1 + i % 13, 1))), 0) FROM t;";
 
-static int failures;
+static int crashFailures;
 static int scenarioFailures;
 static int verbose;
 static char saltSql[400];  /* old key with the old salt (decryption only) */
@@ -591,7 +595,7 @@ static int saltRuns;
 static int runs;
 
 #define FAIL(...) do { \
-  failures++; scenarioFailures++; \
+  crashFailures++; scenarioFailures++; \
   if (scenarioFailures <= 3 || verbose) { printf("    [FAIL] "); printf(__VA_ARGS__); printf("\n"); } \
 } while (0)
 
@@ -622,7 +626,7 @@ static char* readState(const char* keySql, int* pIntegrityOk)
 }
 
 /* Run the operation on the database; returns the result code of the operation */
-static int runOperation(const Cipher* c, const char* journal, int op)
+static int runOperation(const CrashCipher* c, const char* journal, int op)
 {
   sqlite3* db = NULL;
   int rc;
@@ -672,7 +676,7 @@ static int runOperation(const Cipher* c, const char* journal, int op)
   return rc;
 }
 
-static void runScenario(const Cipher* c, const char* journal, int pageSize, int op, const char* filter)
+static void runScenario(const CrashCipher* c, const char* journal, int pageSize, int op, const char* filter)
 {
   char name[120];
   Image start, image;
@@ -702,7 +706,7 @@ static void runScenario(const Cipher* c, const char* journal, int pageSize, int 
   if (IS_AUTOVACUUM(op)) sqlite3_exec(db, "PRAGMA auto_vacuum=INCREMENTAL;", NULL, NULL, NULL);
   sqlite3_snprintf(sizeof(setup), setup, "PRAGMA journal_mode=%s;", journal);
   sqlite3_exec(db, setup, NULL, NULL, NULL);
-  if (sqlite3_exec(db, IS_AUTOVACUUM(op) ? fillSmallSql : fillSql, NULL, NULL, NULL) != SQLITE_OK)
+  if (sqlite3_exec(db, IS_AUTOVACUUM(op) ? fillSmallSql : crashFillSql, NULL, NULL, NULL) != SQLITE_OK)
   {
     FAIL("%s: setup failed: %s", name, sqlite3_errmsg(db));
     sqlite3_close(db);
@@ -874,7 +878,7 @@ int main(int argc, char** argv)
     printf("Could not install the test VFS\n");
     return 1;
   }
-  for (i = 0; i < (int) (sizeof(ciphers) / sizeof(ciphers[0])); i++)
+  for (i = 0; i < (int) (sizeof(crashCiphers) / sizeof(crashCiphers[0])); i++)
   {
     for (j = 0; j < (int) (sizeof(journalModes) / sizeof(journalModes[0])); j++)
     {
@@ -885,12 +889,22 @@ int main(int argc, char** argv)
         for (op = OP_UPDATE; op <= OP_AUTOVACUUM_CHUNK; op++)
         {
           if (!full && op != OP_UPDATE && op != OP_REKEY && op != OP_REKEY_CIPHER && !IS_AUTOVACUUM(op)) continue;
-          runScenario(&ciphers[i], journalModes[j], pageSizes[p], op, filter);
+          runScenario(&crashCiphers[i], journalModes[j], pageSizes[p], op, filter);
         }
       }
     }
   }
   if (saltRuns > 0) printf("%d interrupted decryptions could only be rolled back with the old salt\n", saltRuns);
-  printf("%d runs, %d failures\n", runs, failures);
-  return failures != 0;
+  printf("%d runs, %d failures\n", runs, crashFailures);
+  return crashFailures != 0;
 }
+
+/* Macros of this test, removed for the next test in testsuite.c */
+#undef MARKER
+#undef MAX_FILES
+#undef MAX_SHM
+#undef TEST_VFS
+#undef IS_AUTOVACUUM
+#undef CHUNK_SIZE
+#undef DBNAME
+#undef FAIL

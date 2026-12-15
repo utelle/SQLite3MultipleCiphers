@@ -21,19 +21,23 @@
 ** Usage: vfsstacktest
 */
 
+/* Built standalone, or as part of the combined test program testsuite.c,
+** which includes sqlite3mc.c only once for all tests */
+#ifndef SQLITE3MC_TESTSUITE
 #include "sqlite3mc.c"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define MARKER "VFSSTACKMARKER"
 
-static int failures;
-static int checks;
+static int vfsstackFailures;
+static int vfsstackChecks;
 
 #define CHECK(cond, ...) do { \
-  checks++; \
-  if (!(cond)) { failures++; printf("    [FAIL] "); printf(__VA_ARGS__); printf("\n"); } \
+  vfsstackChecks++; \
+  if (!(cond)) { vfsstackFailures++; printf("    [FAIL] "); printf(__VA_ARGS__); printf("\n"); } \
 } while (0)
 
 /*
@@ -257,8 +261,8 @@ static int countRows(const char* zFile, const char* zVfs, const char* keySql, co
 /*
 ** The tests for one stack and one cipher
 */
-typedef struct Cipher Cipher;
-struct Cipher
+typedef struct VfsstackCipher VfsstackCipher;
+struct VfsstackCipher
 {
   const char* name;
   const char* key1;
@@ -268,7 +272,7 @@ struct Cipher
   const char* uriParams;
 };
 
-static const Cipher ciphers[] =
+static const VfsstackCipher vfsstackCiphers[] =
 {
   { "chacha20",  "PRAGMA cipher='chacha20'; PRAGMA key='k1';",  "PRAGMA cipher='chacha20'; PRAGMA key='k2';",
     "PRAGMA cipher='aes256cbc'; PRAGMA key='k3';", "PRAGMA cipher='aes256cbc'; PRAGMA rekey='k3';", "cipher=chacha20&key=k1" },
@@ -282,7 +286,7 @@ static const Cipher ciphers[] =
     "PRAGMA cipher='chacha20'; PRAGMA key='k3';", "PRAGMA cipher='chacha20'; PRAGMA rekey='k3';", "cipher=aes256gcm&key=k1" },
 };
 
-static const char* fillSql =
+static const char* vfsstackFillSql =
   "CREATE TABLE t(i INTEGER PRIMARY KEY, x TEXT);"
   "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 500)"
   " INSERT INTO t SELECT n, printf('" MARKER " %d %.*c', n, 60, 'x') FROM c;";
@@ -292,24 +296,24 @@ static const char* fillSql =
 #define URI "vfsstack-uri.db"
 
 /* Create a fresh encrypted database with 500 rows */
-static int createDb(const char* zVfs, const Cipher* c, char* err, int nErr)
+static int createDb(const char* zVfs, const VfsstackCipher* c, char* err, int nErr)
 {
   sqlite3* db = NULL;
   int rc;
   removeFiles(DB);
   rc = sqlite3_open_v2(DB, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, zVfs);
   if (rc == SQLITE_OK) rc = exec(db, c->key1, err, nErr);
-  if (rc == SQLITE_OK) rc = exec(db, fillSql, err, nErr);
+  if (rc == SQLITE_OK) rc = exec(db, vfsstackFillSql, err, nErr);
   if (rc != SQLITE_OK && err[0] == 0) sqlite3_snprintf(nErr, err, "%s", sqlite3_errmsg(db));
   sqlite3_close(db);
   return rc;
 }
 
-static void testStack(const char* label, const char* zVfs, const Cipher* c)
+static void testStack(const char* label, const char* zVfs, const VfsstackCipher* c)
 {
   sqlite3* db = NULL;
   char err[256], sql[300];
-  int rc, before = failures;
+  int rc, before = vfsstackFailures;
   char rekey2[200];
   const char* k = strstr(c->key2, "PRAGMA key=");
   (void) db;
@@ -389,7 +393,7 @@ static void testStack(const char* label, const char* zVfs, const Cipher* c)
   CHECK(countRows(DB, zVfs, c->key2, "t") == 500, "%s %s: key after encrypting", label, c->name);
   CHECK(!anyFileContains(DB, MARKER), "%s %s: plaintext after encrypting", label, c->name);
 
-  printf("  %-14s %-10s %s\n", label, c->name, failures == before ? "ok" : "FAILED");
+  printf("  %-14s %-10s %s\n", label, c->name, vfsstackFailures == before ? "ok" : "FAILED");
   removeFiles(DB); removeFiles(ATT); removeFiles(URI);
 }
 
@@ -399,14 +403,14 @@ static void testStack(const char* label, const char* zVfs, const Cipher* c)
 ** number from the header. A read of one page size at any other offset (for
 ** example at offset 0) must not look for a frame header in front of it.
 */
-static void testWalRead(const char* zVfs, const Cipher* c)
+static void testWalRead(const char* zVfs, const VfsstackCipher* c)
 {
   sqlite3* db = NULL;
   sqlite3_file* wal = NULL;
   unsigned char* buf;
   char err[256];
   const int pageSize = 4096;
-  int rc, before = failures;
+  int rc, before = vfsstackFailures;
   removeFiles(DB); removeFiles(ATT); removeFiles(URI);
   rc = sqlite3_open_v2(DB, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, zVfs);
   if (rc == SQLITE_OK) rc = exec(db, c->key1, err, sizeof(err));
@@ -439,18 +443,18 @@ static void testWalRead(const char* zVfs, const Cipher* c)
   sqlite3_free(buf);
   sqlite3_close(db);
   removeFiles(DB); removeFiles(ATT); removeFiles(URI);
-  printf("  %-14s %-10s %s\n", "wal read", c->name, (failures == before) ? "ok" : "FAILED");
+  printf("  %-14s %-10s %s\n", "wal read", c->name, (vfsstackFailures == before) ? "ok" : "FAILED");
 }
 
 /*
 ** A VFS above the Multiple Ciphers VFS that splits the writes to the main
 ** database gets an error, and no plaintext reaches the files.
 */
-static void testSplitWrites(const char* zVfs, const Cipher* c)
+static void testSplitWrites(const char* zVfs, const VfsstackCipher* c)
 {
   sqlite3* db = NULL;
   char err[256];
-  int rc, before = failures;
+  int rc, before = vfsstackFailures;
   removeFiles(DB); removeFiles(ATT); removeFiles(URI);
   rc = sqlite3_open_v2(DB, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, zVfs);
   if (rc == SQLITE_OK) rc = exec(db, c->key1, err, sizeof(err));
@@ -458,10 +462,10 @@ static void testSplitWrites(const char* zVfs, const Cipher* c)
   CHECK(rc != SQLITE_OK, "split/mc %s: split writes were accepted", c->name);
   sqlite3_close(db);
   CHECK(!anyFileContains(DB, "splitwritetable") && !anyFileContains(DB, MARKER), "split/mc %s: plaintext in the database", c->name);
-  printf("  %-14s %-10s %s\n", "split/mc", c->name, (failures == before) ? "ok" : "FAILED");
+  printf("  %-14s %-10s %s\n", "split/mc", c->name, (vfsstackFailures == before) ? "ok" : "FAILED");
 }
 
-int main(void)
+int main(int argc, char** argv)
 {
   const char* mcVfs = sqlite3_vfs_find(NULL)->zName;   /* the Multiple Ciphers VFS */
   char mcTwice[100];
@@ -482,15 +486,24 @@ int main(void)
   }
   printf("VFS stacks on top of %s\n", mcVfs);
 
-  for (i = 0; i < sizeof(ciphers) / sizeof(ciphers[0]); i++)
+  for (i = 0; i < sizeof(vfsstackCiphers) / sizeof(vfsstackCiphers[0]); i++)
   {
-    testStack("mc", mcVfs, &ciphers[i]);
-    testStack("shim/mc", shim1, &ciphers[i]);
-    testStack("shim/shim/mc", shim2, &ciphers[i]);
-    testStack("mc/mc", mcTwice, &ciphers[i]);
-    testSplitWrites(shim3, &ciphers[i]);
-    testWalRead(shim1, &ciphers[i]);
+    testStack("mc", mcVfs, &vfsstackCiphers[i]);
+    testStack("shim/mc", shim1, &vfsstackCiphers[i]);
+    testStack("shim/shim/mc", shim2, &vfsstackCiphers[i]);
+    testStack("mc/mc", mcTwice, &vfsstackCiphers[i]);
+    testSplitWrites(shim3, &vfsstackCiphers[i]);
+    testWalRead(shim1, &vfsstackCiphers[i]);
   }
-  printf("%d checks, %d failures\n", checks, failures);
-  return failures != 0;
+  printf("%d checks, %d failures\n", vfsstackChecks, vfsstackFailures);
+  return vfsstackFailures != 0;
 }
+
+/* Macros of this test, removed for the next test in testsuite.c */
+#undef MARKER
+#undef CHECK
+#undef BELOW
+#undef REAL
+#undef DB
+#undef ATT
+#undef URI

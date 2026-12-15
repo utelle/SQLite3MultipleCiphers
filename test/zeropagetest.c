@@ -29,7 +29,11 @@
 **   cipher  only this cipher (default: a selection)
 */
 
+/* Built standalone, or as part of the combined test program testsuite.c,
+** which includes sqlite3mc.c only once for all tests */
+#ifndef SQLITE3MC_TESTSUITE
 #include "sqlite3mc.c"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -382,3 +386,8 @@ int main(int argc, char** argv)
   sqlite3_shutdown();
   return zpFailures ? 1 : 0;
 }
+
+/* Macros of this test, removed for the next test in testsuite.c */
+#undef CHECK
+#undef RUN
+#undef RUNR

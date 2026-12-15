@@ -46,69 +46,66 @@ jobs:
         ./sqlite3shell test/persons-aegis-testkey.db3 ".read test/test3.sql"
         ./sqlite3shell test/persons-ascon128-testkey.db3 ".read test/test4.sql"
         ./sqlite3shell dummy.db3 ".read test/sqlciphertest.sql"
+    # All tests are combined in one program (test/testsuite.c), so that the
+    # library is compiled only once for all tests.
+    - name: Build test suite
+      run: |
+        make testsuite
+
     - name: Crypto tests
       run: |
-        make cryptotest
-        ./cryptotest
+        ./testsuite crypto
 
     - name: Temporary file tests
       run: |
-        make tempfiletest
-        ./tempfiletest 20000
-        ./tempfiletest 20000 1 faults
-        ./tempfiletest 20000 1 db4096
-        ./tempfiletest 20000 1 chunk faults
+        ./testsuite tempfile 20000
+        ./testsuite tempfile 20000 1 faults
+        ./testsuite tempfile 20000 1 db4096
+        ./testsuite tempfile 20000 1 chunk faults
 
     - name: Allocation failure tests
       run: |
-        make oomtest
-        ./oomtest
+        ./testsuite oom
 
     - name: Rekeying tests
       run: |
-        make rekeytest
-        ./rekeytest
+        ./testsuite rekey
 
     - name: Thread tests
       run: |
-        make threadtest
-        ./threadtest
+        ./testsuite thread
 
     - name: AES tests
       run: |
-        make aestest
-        ./aestest
+        ./testsuite aes
 
     - name: Crash tests
       run: |
-        make crashtest
-        ./crashtest
+        ./testsuite crash
 
     - name: VFS stack tests
       run: |
-        make vfsstacktest
-        ./vfsstacktest
+        ./testsuite vfsstack
 
     - name: Zero page tests
       run: |
-        make zeropagetest
-        ./zeropagetest
+        ./testsuite zeropage
 
     - name: Tests with random values directly from the OS
       if: matrix.cc_compiler == 'gcc'
       run: |
         make distclean
         ./configure CFLAGS="-g -O2 -DSQLITE3MC_USE_OS_RNG=1"
-        make cryptotest tempfiletest oomtest rekeytest threadtest crashtest vfsstacktest zeropagetest
-        ./cryptotest
-        ./tempfiletest 20000
-        ./tempfiletest 20000 1 faults
-        ./oomtest
-        ./rekeytest
-        ./threadtest
-        ./crashtest
-        ./vfsstacktest
-        ./zeropagetest
+        make testsuite
+        ./testsuite crypto
+        ./testsuite tempfile 20000
+        ./testsuite tempfile 20000 1 faults
+        ./testsuite oom
+        ./testsuite rekey
+        ./testsuite thread
+        ./testsuite crash
+        ./testsuite vfsstack
+        ./testsuite zeropage
 
   windows_clang_cl:
     # clang-cl defines both _MSC_VER and __SIZEOF_INT128__, a combination that

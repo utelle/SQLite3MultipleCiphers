@@ -50,6 +50,8 @@ jobs:
       actions: read     # SignPath artifact hand-off
     env:
       MODE: ${{ inputs.mode }}
+      # Solution projects needed for the release packages
+      RELEASE_PROJECTS: sqlite3mc_dll;sqlite3mc_dllicu;sqlite3mc_shell;sqlite3mc_shellicu
 
     steps:
 
@@ -165,6 +167,10 @@ jobs:
 
       # -------------------------------------------------
       # Build Win32 binaries
+      # Only the projects needed for the release packages
+      # (DLLs and shells, with and without ICU) are built;
+      # the static libraries follow as project references.
+      # The test programs are not built here.
       # -------------------------------------------------
       - name: Build Win32
         shell: pwsh
@@ -174,6 +180,7 @@ jobs:
           echo $env:LIBICU_PATH
           msbuild build\sqlite3mc_vc17.sln `
             /m `
+            "/t:$env:RELEASE_PROJECTS" `
             /p:Configuration=Release `
             /p:Platform=Win32
 
@@ -188,8 +195,35 @@ jobs:
           echo $env:LIBICU_PATH
           msbuild build\sqlite3mc_vc17.sln `
             /m `
+            "/t:$env:RELEASE_PROJECTS" `
             /p:Configuration=Release `
             /p:Platform=x64
+
+      # -------------------------------------------------
+      # Verify that all files for the release packages
+      # exist (package-windows skips missing files)
+      # -------------------------------------------------
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          $missing = @()
+          foreach ($suffix in @("", "_x64")) {
+            foreach ($name in @("sqlite3mc", "sqlite3mc_icu")) {
+              foreach ($ext in @("dll", "lib")) {
+                $f = "bin/vc17/dll/release/$name$suffix.$ext"
+                if (!(Test-Path $f)) { $missing += $f }
+              }
+            }
+            foreach ($name in @("sqlite3mc_shell", "sqlite3mc_shellicu")) {
+              $f = "bin/vc17/lib/release/$name$suffix.exe"
+              if (!(Test-Path $f)) { $missing += $f }
+            }
+          }
+          if ($missing.Count -gt 0) {
+            $missing | ForEach-Object { Write-Host "::error::Missing build output: $_" }
+            exit 1
+          }
+          Write-Host "All release binaries present"
 
       # -------------------------------------------------
       # Stage Windows PE files for signing
@@ -241,8 +275,10 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: build-output
+          # Only what package-windows uses (no static libraries)
           path: |
-            bin/vc17/**
+            bin/vc17/dll/release/sqlite3mc*
+            bin/vc17/lib/release/sqlite3mc_shell*.exe
             icu_precompiled/win32/bin/icu*.dll
             icu_precompiled/win64/bin64/icu*.dll
           retention-days: 1

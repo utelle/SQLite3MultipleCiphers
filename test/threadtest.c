@@ -23,7 +23,11 @@
 ** Usage: threadtest [rows]
 */
 
+/* Built standalone, or as part of the combined test program testsuite.c,
+** which includes sqlite3mc.c only once for all tests */
+#ifndef SQLITE3MC_TESTSUITE
 #include "sqlite3mc.c"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,11 +41,11 @@
 #define MARKER "PLAINTEXTMARKER"
 #define TIMEOUT_SECONDS 60
 
-static int failures;
+static int threadFailures;
 
 #define CHECK(cond, msg) do { \
   if (cond) printf("  [ok]   %s\n", msg); \
-  else { printf("  [FAIL] %s\n", msg); failures++; } \
+  else { printf("  [FAIL] %s\n", msg); threadFailures++; } \
 } while (0)
 
 #if SQLITE_MAX_WORKER_THREADS > 0
@@ -61,13 +65,13 @@ static ThreadId mainThread;
 /*
 ** The VFS below the one under test
 */
-static sqlite3_vfs* realVfs;
-static sqlite3_vfs spyVfs;
-static sqlite3_mutex* spyMutex;
+static sqlite3_vfs* threadRealVfs;
+static sqlite3_vfs threadSpyVfs;
+static sqlite3_mutex* threadSpyMutex;
 static int nTempOpen, nTempOpenWorker, nTempWrite, nTempMarker;
 
-typedef struct SpyFile { sqlite3_file base; int flags; sqlite3_file* real; } SpyFile;
-#define REAL(f) (((SpyFile*) (f))->real)
+typedef struct threadSpyFile { sqlite3_file base; int flags; sqlite3_file* real; } threadSpyFile;
+#define REAL(f) (((threadSpyFile*) (f))->real)
 
 static int hasMarker(const void* b, int n)
 {
@@ -77,36 +81,36 @@ static int hasMarker(const void* b, int n)
   return 0;
 }
 
-static int spyClose(sqlite3_file* f) { return REAL(f)->pMethods ? REAL(f)->pMethods->xClose(REAL(f)) : SQLITE_OK; }
-static int spyRead(sqlite3_file* f, void* b, int n, sqlite3_int64 o) { return REAL(f)->pMethods->xRead(REAL(f), b, n, o); }
-static int spyWrite(sqlite3_file* f, const void* b, int n, sqlite3_int64 o)
+static int threadSpyClose(sqlite3_file* f) { return REAL(f)->pMethods ? REAL(f)->pMethods->xClose(REAL(f)) : SQLITE_OK; }
+static int threadSpyRead(sqlite3_file* f, void* b, int n, sqlite3_int64 o) { return REAL(f)->pMethods->xRead(REAL(f), b, n, o); }
+static int threadSpyWrite(sqlite3_file* f, const void* b, int n, sqlite3_int64 o)
 {
-  if (((SpyFile*) f)->flags & SQLITE_OPEN_TEMP_JOURNAL)
+  if (((threadSpyFile*) f)->flags & SQLITE_OPEN_TEMP_JOURNAL)
   {
     int marker = hasMarker(b, n);
-    sqlite3_mutex_enter(spyMutex);
+    sqlite3_mutex_enter(threadSpyMutex);
     nTempWrite++;
     if (marker) nTempMarker++;
-    sqlite3_mutex_leave(spyMutex);
+    sqlite3_mutex_leave(threadSpyMutex);
   }
   return REAL(f)->pMethods->xWrite(REAL(f), b, n, o);
 }
-static int spyTruncate(sqlite3_file* f, sqlite3_int64 s) { return REAL(f)->pMethods->xTruncate(REAL(f), s); }
-static int spySync(sqlite3_file* f, int fl) { return REAL(f)->pMethods->xSync(REAL(f), fl); }
-static int spyFileSize(sqlite3_file* f, sqlite3_int64* s) { return REAL(f)->pMethods->xFileSize(REAL(f), s); }
-static int spyLock(sqlite3_file* f, int l) { return REAL(f)->pMethods->xLock(REAL(f), l); }
-static int spyUnlock(sqlite3_file* f, int l) { return REAL(f)->pMethods->xUnlock(REAL(f), l); }
-static int spyCheckReserved(sqlite3_file* f, int* r) { return REAL(f)->pMethods->xCheckReservedLock(REAL(f), r); }
-static int spyFileControl(sqlite3_file* f, int op, void* a) { return REAL(f)->pMethods->xFileControl(REAL(f), op, a); }
-static int spySectorSize(sqlite3_file* f) { return REAL(f)->pMethods->xSectorSize(REAL(f)); }
-static int spyDevChar(sqlite3_file* f) { return REAL(f)->pMethods->xDeviceCharacteristics(REAL(f)); }
-static const sqlite3_io_methods spyIo = {
-  1, spyClose, spyRead, spyWrite, spyTruncate, spySync, spyFileSize, spyLock, spyUnlock,
-  spyCheckReserved, spyFileControl, spySectorSize, spyDevChar
+static int threadSpyTruncate(sqlite3_file* f, sqlite3_int64 s) { return REAL(f)->pMethods->xTruncate(REAL(f), s); }
+static int threadSpySync(sqlite3_file* f, int fl) { return REAL(f)->pMethods->xSync(REAL(f), fl); }
+static int threadSpyFileSize(sqlite3_file* f, sqlite3_int64* s) { return REAL(f)->pMethods->xFileSize(REAL(f), s); }
+static int threadSpyLock(sqlite3_file* f, int l) { return REAL(f)->pMethods->xLock(REAL(f), l); }
+static int threadSpyUnlock(sqlite3_file* f, int l) { return REAL(f)->pMethods->xUnlock(REAL(f), l); }
+static int threadSpyCheckReserved(sqlite3_file* f, int* r) { return REAL(f)->pMethods->xCheckReservedLock(REAL(f), r); }
+static int threadSpyFileControl(sqlite3_file* f, int op, void* a) { return REAL(f)->pMethods->xFileControl(REAL(f), op, a); }
+static int threadSpySectorSize(sqlite3_file* f) { return REAL(f)->pMethods->xSectorSize(REAL(f)); }
+static int threadSpyDevChar(sqlite3_file* f) { return REAL(f)->pMethods->xDeviceCharacteristics(REAL(f)); }
+static const sqlite3_io_methods threadSpyIo = {
+  1, threadSpyClose, threadSpyRead, threadSpyWrite, threadSpyTruncate, threadSpySync, threadSpyFileSize, threadSpyLock, threadSpyUnlock,
+  threadSpyCheckReserved, threadSpyFileControl, threadSpySectorSize, threadSpyDevChar
 };
-static int spyOpen(sqlite3_vfs* v, sqlite3_filename name, sqlite3_file* f, int flags, int* outFlags)
+static int threadSpyOpen(sqlite3_vfs* v, sqlite3_filename name, sqlite3_file* f, int flags, int* outFlags)
 {
-  SpyFile* p = (SpyFile*) f;
+  threadSpyFile* p = (threadSpyFile*) f;
   int rc;
   (void) v;
   p->real = (sqlite3_file*) &p[1];
@@ -114,46 +118,46 @@ static int spyOpen(sqlite3_vfs* v, sqlite3_filename name, sqlite3_file* f, int f
   if (flags & SQLITE_OPEN_TEMP_JOURNAL)
   {
     int worker = !sameThread(currentThread(), mainThread);
-    sqlite3_mutex_enter(spyMutex);
+    sqlite3_mutex_enter(threadSpyMutex);
     nTempOpen++;
     if (worker) nTempOpenWorker++;
-    sqlite3_mutex_leave(spyMutex);
+    sqlite3_mutex_leave(threadSpyMutex);
   }
-  rc = realVfs->xOpen(realVfs, name, p->real, flags, outFlags);
-  p->base.pMethods = (rc == SQLITE_OK && p->real->pMethods) ? &spyIo : NULL;
+  rc = threadRealVfs->xOpen(threadRealVfs, name, p->real, flags, outFlags);
+  p->base.pMethods = (rc == SQLITE_OK && p->real->pMethods) ? &threadSpyIo : NULL;
   return rc;
 }
-static int spyDelete(sqlite3_vfs* v, const char* n, int s) { (void) v; return realVfs->xDelete(realVfs, n, s); }
-static int spyAccess(sqlite3_vfs* v, const char* n, int fl, int* r) { (void) v; return realVfs->xAccess(realVfs, n, fl, r); }
-static int spyFullPath(sqlite3_vfs* v, const char* n, int nOut, char* out) { (void) v; return realVfs->xFullPathname(realVfs, n, nOut, out); }
-static int spyRandomness(sqlite3_vfs* v, int n, char* out) { (void) v; return realVfs->xRandomness(realVfs, n, out); }
-static int spySleep(sqlite3_vfs* v, int us) { (void) v; return realVfs->xSleep(realVfs, us); }
-static int spyCurrentTime(sqlite3_vfs* v, double* t) { (void) v; return realVfs->xCurrentTime(realVfs, t); }
-static int spyLastError(sqlite3_vfs* v, int n, char* e) { (void) v; return realVfs->xGetLastError(realVfs, n, e); }
+static int threadSpyDelete(sqlite3_vfs* v, const char* n, int s) { (void) v; return threadRealVfs->xDelete(threadRealVfs, n, s); }
+static int threadSpyAccess(sqlite3_vfs* v, const char* n, int fl, int* r) { (void) v; return threadRealVfs->xAccess(threadRealVfs, n, fl, r); }
+static int threadSpyFullPath(sqlite3_vfs* v, const char* n, int nOut, char* out) { (void) v; return threadRealVfs->xFullPathname(threadRealVfs, n, nOut, out); }
+static int threadSpyRandomness(sqlite3_vfs* v, int n, char* out) { (void) v; return threadRealVfs->xRandomness(threadRealVfs, n, out); }
+static int threadSpySleep(sqlite3_vfs* v, int us) { (void) v; return threadRealVfs->xSleep(threadRealVfs, us); }
+static int threadSpyCurrentTime(sqlite3_vfs* v, double* t) { (void) v; return threadRealVfs->xCurrentTime(threadRealVfs, t); }
+static int threadSpyLastError(sqlite3_vfs* v, int n, char* e) { (void) v; return threadRealVfs->xGetLastError(threadRealVfs, n, e); }
 
-static int installSpy(void)
+static int threadInstallSpy(void)
 {
 #ifdef _WIN32
-  realVfs = sqlite3_vfs_find("win32");
+  threadRealVfs = sqlite3_vfs_find("win32");
 #else
-  realVfs = sqlite3_vfs_find("unix");
+  threadRealVfs = sqlite3_vfs_find("unix");
 #endif
-  spyMutex = sqlite3_mutex_alloc(SQLITE_MUTEX_FAST);
-  if (realVfs == NULL || spyMutex == NULL) return SQLITE_ERROR;
-  memset(&spyVfs, 0, sizeof(spyVfs));
-  spyVfs.iVersion = 1; spyVfs.szOsFile = (int) sizeof(SpyFile) + realVfs->szOsFile; spyVfs.mxPathname = realVfs->mxPathname;
-  spyVfs.zName = "spy"; spyVfs.xOpen = spyOpen; spyVfs.xDelete = spyDelete; spyVfs.xAccess = spyAccess;
-  spyVfs.xFullPathname = spyFullPath; spyVfs.xRandomness = spyRandomness; spyVfs.xSleep = spySleep;
-  spyVfs.xCurrentTime = spyCurrentTime; spyVfs.xGetLastError = spyLastError;
-  sqlite3_vfs_register(&spyVfs, 0);
+  threadSpyMutex = sqlite3_mutex_alloc(SQLITE_MUTEX_FAST);
+  if (threadRealVfs == NULL || threadSpyMutex == NULL) return SQLITE_ERROR;
+  memset(&threadSpyVfs, 0, sizeof(threadSpyVfs));
+  threadSpyVfs.iVersion = 1; threadSpyVfs.szOsFile = (int) sizeof(threadSpyFile) + threadRealVfs->szOsFile; threadSpyVfs.mxPathname = threadRealVfs->mxPathname;
+  threadSpyVfs.zName = "spy"; threadSpyVfs.xOpen = threadSpyOpen; threadSpyVfs.xDelete = threadSpyDelete; threadSpyVfs.xAccess = threadSpyAccess;
+  threadSpyVfs.xFullPathname = threadSpyFullPath; threadSpyVfs.xRandomness = threadSpyRandomness; threadSpyVfs.xSleep = threadSpySleep;
+  threadSpyVfs.xCurrentTime = threadSpyCurrentTime; threadSpyVfs.xGetLastError = threadSpyLastError;
+  sqlite3_vfs_register(&threadSpyVfs, 0);
   return sqlite3mc_vfs_create("spy", 1);
 }
 
 static void resetSpy(void)
 {
-  sqlite3_mutex_enter(spyMutex);
+  sqlite3_mutex_enter(threadSpyMutex);
   nTempOpen = nTempOpenWorker = nTempWrite = nTempMarker = 0;
-  sqlite3_mutex_leave(spyMutex);
+  sqlite3_mutex_leave(threadSpyMutex);
 }
 
 /*
@@ -169,9 +173,9 @@ static void* watchdog(void* arg)
   (void) arg;
   while (!stop)
   {
-    sqlite3_mutex_enter(spyMutex);
+    sqlite3_mutex_enter(threadSpyMutex);
     stop = watchdogStop;
-    sqlite3_mutex_leave(spyMutex);
+    sqlite3_mutex_leave(threadSpyMutex);
     if (!stop && ++ticks > TIMEOUT_SECONDS * 10)
     {
       printf("  [FAIL] %s did not finish within %d seconds (deadlock?)\nFAILED\n", watchdogLabel, TIMEOUT_SECONDS);
@@ -193,14 +197,14 @@ static void startWatchdog(const char* label)
 static void stopWatchdog(void)
 {
   void* out;
-  sqlite3_mutex_enter(spyMutex);
+  sqlite3_mutex_enter(threadSpyMutex);
   watchdogStop = 1;
-  sqlite3_mutex_leave(spyMutex);
+  sqlite3_mutex_leave(threadSpyMutex);
   if (watchdogThread) sqlite3ThreadJoin(watchdogThread, &out);
   watchdogThread = NULL;
 }
 
-static void removeFiles(const char* name)
+static void threadRemoveFiles(const char* name)
 {
   char buf[100];
   remove(name);
@@ -208,7 +212,7 @@ static void removeFiles(const char* name)
   remove(buf);
 }
 
-static int exec(sqlite3* db, const char* sql)
+static int threadExec(sqlite3* db, const char* sql)
 {
   char* err = NULL;
   int rc = sqlite3_exec(db, sql, NULL, NULL, &err);
@@ -247,7 +251,7 @@ static void sorterTest(int encrypted, int rows)
   int rc, n = 0, sorted = 1, threads = 0;
 
   printf("\n== sorter with worker threads, %s database, %d rows ==\n", encrypted ? "encrypted" : "plaintext", rows);
-  removeFiles(DBFILE);
+  threadRemoveFiles(DBFILE);
   rc = sqlite3_open(DBFILE, &db);
   if (rc == SQLITE_OK && encrypted) rc = sqlite3_key(db, "threadtest", 10);
   if (rc == SQLITE_OK)
@@ -255,9 +259,9 @@ static void sorterTest(int encrypted, int rows)
     snprintf(sql, sizeof(sql), "CREATE TABLE t(a, b);"
              "WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < %d) "
              "INSERT INTO t SELECT random(), '" MARKER "' || hex(randomblob(50)) FROM c;", rows);
-    rc = exec(db, sql);
+    rc = threadExec(db, sql);
   }
-  if (rc == SQLITE_OK) rc = exec(db, "PRAGMA temp_store = FILE; PRAGMA cache_size = 10; PRAGMA threads = 4;");
+  if (rc == SQLITE_OK) rc = threadExec(db, "PRAGMA temp_store = FILE; PRAGMA cache_size = 10; PRAGMA threads = 4;");
   if (rc == SQLITE_OK && sqlite3_prepare_v2(db, "PRAGMA threads", -1, &stmt, NULL) == SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW)
     threads = sqlite3_column_int(stmt, 0);
   sqlite3_finalize(stmt);
@@ -285,7 +289,7 @@ static void sorterTest(int encrypted, int rows)
 
   resetSpy();
   startWatchdog("CREATE INDEX");
-  rc = exec(db, "CREATE INDEX tb ON t(b)");
+  rc = threadExec(db, "CREATE INDEX tb ON t(b)");
   stopWatchdog();
   CHECK(rc == SQLITE_OK, "CREATE INDEX succeeds");
   checkTempFiles(encrypted);
@@ -296,7 +300,7 @@ static void sorterTest(int encrypted, int rows)
         strcmp((const char*) sqlite3_column_text(stmt, 0), "ok") == 0, "integrity check of the new index");
   sqlite3_finalize(stmt);
   sqlite3_close(db);
-  removeFiles(DBFILE);
+  threadRemoveFiles(DBFILE);
 }
 
 /*
@@ -348,14 +352,14 @@ static void backupTest(const char* label, const char* srcKey, const char* destKe
   int rc;
 
   printf("\n== backup, %s ==\n", label);
-  removeFiles(SRCFILE);
-  removeFiles(DESTFILE);
+  threadRemoveFiles(SRCFILE);
+  threadRemoveFiles(DESTFILE);
   rc = sqlite3_open(SRCFILE, &src);
   if (rc == SQLITE_OK && srcKey) rc = sqlite3_key(src, srcKey, (int) strlen(srcKey));
-  if (rc == SQLITE_OK) rc = exec(src, "CREATE TABLE t(a); INSERT INTO t VALUES (1), (2), (3);");
+  if (rc == SQLITE_OK) rc = threadExec(src, "CREATE TABLE t(a); INSERT INTO t VALUES (1), (2), (3);");
   if (rc == SQLITE_OK) rc = sqlite3_open(DESTFILE, &dest);
   if (rc == SQLITE_OK && destKey) rc = sqlite3_key(dest, destKey, (int) strlen(destKey));
-  if (rc == SQLITE_OK) rc = exec(dest, "CREATE TABLE d(a);");
+  if (rc == SQLITE_OK) rc = threadExec(dest, "CREATE TABLE d(a);");
   CHECK(rc == SQLITE_OK, "databases created");
   if (rc != SQLITE_OK) { sqlite3_close(dest); sqlite3_close(src); return; }
 
@@ -382,8 +386,8 @@ static void backupTest(const char* label, const char* srcKey, const char* destKe
   checkLocksFree(src, dest);
   sqlite3_close(dest);
   sqlite3_close(src);
-  removeFiles(SRCFILE);
-  removeFiles(DESTFILE);
+  threadRemoveFiles(SRCFILE);
+  threadRemoveFiles(DESTFILE);
 }
 
 /*
@@ -415,17 +419,17 @@ static sqlite3* openShared(void)
 static int sharedStopped(void)
 {
   int stop;
-  sqlite3_mutex_enter(spyMutex);
+  sqlite3_mutex_enter(threadSpyMutex);
   stop = sharedCtx.stop;
-  sqlite3_mutex_leave(spyMutex);
+  sqlite3_mutex_leave(threadSpyMutex);
   return stop;
 }
 
 static void sharedCount(int* counter)
 {
-  sqlite3_mutex_enter(spyMutex);
+  sqlite3_mutex_enter(threadSpyMutex);
   ++(*counter);
-  sqlite3_mutex_leave(spyMutex);
+  sqlite3_mutex_leave(threadSpyMutex);
 }
 
 static void* sharedKeyer(void* arg)
@@ -485,12 +489,12 @@ static void sharedCacheAttachTest(void)
   void* out;
 
   printf("\n== ATTACH without key in shared cache mode (%s) ==\n", sharedPlain ? "PLAIN, no encryption" : "encrypted");
-  removeFiles(SHAREDFILE);
-  removeFiles(SHAREDOTHER);
+  threadRemoveFiles(SHAREDFILE);
+  threadRemoveFiles(SHAREDOTHER);
   memset(&sharedCtx, 0, sizeof(sharedCtx));
   db = openShared();
   rc = (db != NULL) ? (sharedPlain ? SQLITE_OK : sqlite3_key(db, SHAREDKEY, (int) strlen(SHAREDKEY))) : SQLITE_ERROR;
-  if (rc == SQLITE_OK) rc = exec(db, "CREATE TABLE t(a); INSERT INTO t VALUES (1);");
+  if (rc == SQLITE_OK) rc = threadExec(db, "CREATE TABLE t(a); INSERT INTO t VALUES (1);");
   CHECK(rc == SQLITE_OK, "shared database created");
   if (rc != SQLITE_OK) { sqlite3_close(db); return; }
 
@@ -501,9 +505,9 @@ static void sharedCacheAttachTest(void)
     else threads[i] = NULL;
   }
   sqlite3_sleep(SHARED_SECONDS * 1000);
-  sqlite3_mutex_enter(spyMutex);
+  sqlite3_mutex_enter(threadSpyMutex);
   sharedCtx.stop = 1;
-  sqlite3_mutex_leave(spyMutex);
+  sqlite3_mutex_leave(threadSpyMutex);
   for (i = 0; i < N_KEYER + N_ATTACHER; ++i)
   {
     if (threads[i] != NULL) sqlite3ThreadJoin(threads[i], &out);
@@ -514,8 +518,8 @@ static void sharedCacheAttachTest(void)
   CHECK(sharedCtx.nError == 0, "no unexpected error");
   if (sharedCtx.nAttachRace > 0) printf("  note: %d ATTACH calls failed in the shared schema initialisation of SQLite (tolerated)\n", sharedCtx.nAttachRace);
   sqlite3_close(db);
-  removeFiles(SHAREDFILE);
-  removeFiles(SHAREDOTHER);
+  threadRemoveFiles(SHAREDFILE);
+  threadRemoveFiles(SHAREDOTHER);
 #else
   printf("\n== ATTACH without key in shared cache mode ==\n  built without shared cache, skipped\n");
 #endif
@@ -540,7 +544,7 @@ int main(int argc, char** argv)
     return 0;
   }
   mainThread = currentThread();
-  if (installSpy() != SQLITE_OK) { printf("VFS setup failed\nFAILED\n"); return 1; }
+  if (threadInstallSpy() != SQLITE_OK) { printf("VFS setup failed\nFAILED\n"); return 1; }
 
   sorterTest(1, rows);
   sorterTest(0, rows);
@@ -552,16 +556,29 @@ int main(int argc, char** argv)
 
   sharedPlain = 1; sharedCacheAttachTest(); sharedPlain = 0; sharedCacheAttachTest();
 
-  printf(failures ? "\nFAILED: %d failure(s)\n" : "\nOK: %d failure(s)\n", failures);
-  return failures != 0;
+  printf(threadFailures ? "\nFAILED: %d failure(s)\n" : "\nOK: %d failure(s)\n", threadFailures);
+  return threadFailures != 0;
 }
 
 #else
 
-int main(void)
+int main(int argc, char** argv)
 {
   printf("built without worker threads, nothing to test\n");
   return 0;
 }
 
 #endif
+
+/* Macros of this test, removed for the next test in testsuite.c */
+#undef DBFILE
+#undef SRCFILE
+#undef DESTFILE
+#undef MARKER
+#undef TIMEOUT_SECONDS
+#undef CHECK
+#undef REAL
+#undef SHAREDFILE
+#undef SHAREDOTHER
+#undef SHAREDKEY
+#undef SHARED_SECONDS

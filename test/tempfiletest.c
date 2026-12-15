@@ -25,7 +25,11 @@
 ** checked.
 */
 
+/* Built standalone, or as part of the combined test program testsuite.c,
+** which includes sqlite3mc.c only once for all tests */
+#ifndef SQLITE3MC_TESTSUITE
 #include "sqlite3mc.c"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,7 +47,7 @@ static unsigned char undefined[MAX_FILE_SIZE];  /* bytes of a failed write, any 
 static unsigned char writeBuf[200000];
 static unsigned char readBuf[200000];
 static sqlite3_int64 modelSize;
-static unsigned long long rngState;
+static unsigned long long tempfileRngState;
 static int chunkFile;                           /* the file was given a chunk size */
 static int blockSize = MC_TEMP_BLOCK;           /* block size of the file under test */
 static sqlite3_file* file;                      /* the temporary file under test */
@@ -60,36 +64,36 @@ static int sizeIsPlausible(sqlite3_int64 fsz)
   return fsz == modelSize || (modelSize == 1 && fsz == 0);
 }
 
-static unsigned long long rnd(void)
+static unsigned long long tempfileRnd(void)
 {
-  rngState ^= rngState << 13; rngState ^= rngState >> 7; rngState ^= rngState << 17;
-  return rngState;
+  tempfileRngState ^= tempfileRngState << 13; tempfileRngState ^= tempfileRngState >> 7; tempfileRngState ^= tempfileRngState << 17;
+  return tempfileRngState;
 }
 
 /* Mostly small lengths and offsets near block boundaries, sometimes large ones */
 static int randLen(void)
 {
-  switch (rnd() % 6)
+  switch (tempfileRnd() % 6)
   {
-    case 0: return 1 + (int) (rnd() % 8);
+    case 0: return 1 + (int) (tempfileRnd() % 8);
     case 1: return 4;
     case 2: return 4096;
-    case 3: return 1 + (int) (rnd() % 5000);
-    case 4: return 4096 * (1 + (int) (rnd() % 4)) + (int) (rnd() % 3) - 1;
-    default: return 1 + (int) (rnd() % 65536);  /* SQLite writes at most 64 KiB at once; the unix VFS rejects 128 KiB and more */
+    case 3: return 1 + (int) (tempfileRnd() % 5000);
+    case 4: return 4096 * (1 + (int) (tempfileRnd() % 4)) + (int) (tempfileRnd() % 3) - 1;
+    default: return 1 + (int) (tempfileRnd() % 65536);  /* SQLite writes at most 64 KiB at once; the unix VFS rejects 128 KiB and more */
   }
 }
 static sqlite3_int64 randOffset(void)
 {
-  sqlite3_int64 base = (sqlite3_int64) (rnd() % 600) * 4096, off;
-  switch (rnd() % 6)
+  sqlite3_int64 base = (sqlite3_int64) (tempfileRnd() % 600) * 4096, off;
+  switch (tempfileRnd() % 6)
   {
     case 0: off = base; break;
-    case 1: off = base + (sqlite3_int64) (rnd() % 64); break;
-    case 2: { sqlite3_int64 back = base - 1 - (sqlite3_int64) (rnd() % 64); off = back > 0 ? back : 0; } break;
+    case 1: off = base + (sqlite3_int64) (tempfileRnd() % 64); break;
+    case 2: { sqlite3_int64 back = base - 1 - (sqlite3_int64) (tempfileRnd() % 64); off = back > 0 ? back : 0; } break;
     case 3: off = modelSize; break;                                  /* append */
-    case 4: off = modelSize + (sqlite3_int64) (rnd() % 100); break;  /* append after a gap */
-    default: off = (sqlite3_int64) (rnd() % (MAX_FILE_SIZE - 200000)); break;
+    case 4: off = modelSize + (sqlite3_int64) (tempfileRnd() % 100); break;  /* append after a gap */
+    default: off = (sqlite3_int64) (tempfileRnd() % (MAX_FILE_SIZE - 200000)); break;
   }
   return off < MAX_FILE_SIZE ? off : MAX_FILE_SIZE - 1;
 }
@@ -129,17 +133,17 @@ typedef struct SpyFile { sqlite3_file base; sqlite3_file* real; } SpyFile;
 static int spyClose(sqlite3_file* f) { return REAL(f)->pMethods ? REAL(f)->pMethods->xClose(REAL(f)) : SQLITE_OK; }
 static int spyRead(sqlite3_file* f, void* b, int n, sqlite3_int64 o)
 {
-  if (faultMode && rnd() % 80 == 0) { nFaultReads++; faultInjected = 1; return SQLITE_IOERR_READ; }
+  if (faultMode && tempfileRnd() % 80 == 0) { nFaultReads++; faultInjected = 1; return SQLITE_IOERR_READ; }
   return REAL(f)->pMethods->xRead(REAL(f), b, n, o);
 }
 static int spyWrite(sqlite3_file* f, const void* b, int n, sqlite3_int64 o)
 {
-  int failed = faultMode && rnd() % 40 == 0;
+  int failed = faultMode && tempfileRnd() % 40 == 0;
   if (nDiskWrite < MAX_DISK_WRITES && n <= MC_TEMP_HEADER + MAX_BLOCK_SIZE) { diskWrite[nDiskWrite].off = o; diskWrite[nDiskWrite].n = n; diskWrite[nDiskWrite].failed = failed; memcpy(diskWrite[nDiskWrite].data, b, n); nDiskWrite++; }
   else diskWriteOverflow = 1;
   if (failed)
   {
-    int k = (int) (rnd() % (unsigned) n);  /* bytes that reach the disk before the error */
+    int k = (int) (tempfileRnd() % (unsigned) n);  /* bytes that reach the disk before the error */
     if (k > 0) REAL(f)->pMethods->xWrite(REAL(f), b, k, o);
     nFaultWrites++;
     faultInjected = 1;
@@ -305,7 +309,7 @@ static int doWrite(long op)
   sqlite3_int64 off = randOffset(), fsz = -1, b;
   int n = randLen(), k, rc, failures = 0;
   if (off + n > MAX_FILE_SIZE) n = (int) (MAX_FILE_SIZE - off);
-  for (k = 0; k < n; k++) writeBuf[k] = (unsigned char) rnd();
+  for (k = 0; k < n; k++) writeBuf[k] = (unsigned char) tempfileRnd();
   nDiskWrite = 0; diskWriteOverflow = 0;
   rc = file->pMethods->xWrite(file, writeBuf, n, off);
 
@@ -396,7 +400,7 @@ static int doRead(long op)
 */
 static int doTruncate(long op)
 {
-  sqlite3_int64 size = modelSize > 0 ? (sqlite3_int64) (rnd() % (modelSize + 1)) : 0, fsz = -1, b;
+  sqlite3_int64 size = modelSize > 0 ? (sqlite3_int64) (tempfileRnd() % (modelSize + 1)) : 0, fsz = -1, b;
   int rc, failures = 0;
   nDiskWrite = 0; diskWriteOverflow = 0;
   rc = file->pMethods->xTruncate(file, size);
@@ -461,7 +465,7 @@ int main(int argc, char** argv)
   sqlite3_vfs* vfs;
   int outFlags, rc, failures = 0;
   int pageSize = 0, fileType = SQLITE_OPEN_TEMP_JOURNAL;
-  rngState = argc > 2 ? strtoull(argv[2], NULL, 10) : 0x9E3779B97F4A7C15ULL;
+  tempfileRngState = argc > 2 ? strtoull(argv[2], NULL, 10) : 0x9E3779B97F4A7C15ULL;
 
   sqlite3_initialize();
   installSpy();
@@ -492,7 +496,7 @@ int main(int argc, char** argv)
   {
     /* The first write of a database is a whole page */
     int k;
-    for (k = 0; k < pageSize; k++) model[k] = writeBuf[k] = (unsigned char) rnd();
+    for (k = 0; k < pageSize; k++) model[k] = writeBuf[k] = (unsigned char) tempfileRnd();
     rc = file->pMethods->xWrite(file, writeBuf, pageSize, 0);
     if (rc != SQLITE_OK) { printf("first page write failed: %d\n", rc); return 1; }
     modelSize = pageSize;
@@ -517,7 +521,7 @@ int main(int argc, char** argv)
 
   for (i = 0; i < ops && failures < 5; i++)
   {
-    int op = (int) (rnd() % 10);
+    int op = (int) (tempfileRnd() % 10);
     faultInjected = 0;
     if (op < 5) failures += doWrite(i);
     else if (op < 9) failures += doRead(i);
@@ -534,3 +538,10 @@ int main(int argc, char** argv)
   printf(failures ? "FAILED: %d failure(s)\n" : "OK: %d failure(s)\n", failures);
   return failures != 0;
 }
+
+/* Macros of this test, removed for the next test in testsuite.c */
+#undef MAX_FILE_SIZE
+#undef MAX_BLOCKS
+#undef MAX_BLOCK_SIZE
+#undef MAX_DISK_WRITES
+#undef REAL

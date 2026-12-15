@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Build: all test programs are combined in one program `testsuite` (`test/testsuite.c`, VS project `sqlite3mc_testsuite`), which compiles the library source only once. Usage: `testsuite <test> [args]` or `testsuite all`. The single tests can still be built standalone (autotools: `make cryptotest` etc.).
+- Release workflow: the Windows build compiles only the projects needed for the release packages (DLLs and shells), no test programs.
+
 ## [2.8.0] - 2026-12-10
 
 ### Security

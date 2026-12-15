@@ -26,7 +26,11 @@
 ** Usage: aestest [rounds]
 */
 
+/* Built standalone, or as part of the combined test program testsuite.c,
+** which includes sqlite3mc.c only once for all tests */
+#ifndef SQLITE3MC_TESTSUITE
 #include "sqlite3mc.c"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1236,3 +1240,14 @@ int main(int argc, char** argv)
   printf("%d checks, %d failures\n", checks, failures);
   return failures != 0;
 }
+
+/* Macros of this test, removed for the next test in testsuite.c */
+#undef CHECK
+#undef MAX_IMPLS
+#undef MAX_LEN
+#undef GCM_DBFILE
+#undef GCM_MARKER
+#undef GCM_ROWS
+#undef GCM_RAWKEY
+#undef PSEAL
+#undef POPEN

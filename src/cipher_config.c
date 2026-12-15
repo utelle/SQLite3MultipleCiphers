@@ -1466,6 +1466,39 @@ sqlite3mcPragmaConfig(sqlite3* db, int dbIndex, const char* zName, const char* z
 }
 
 /*
+** PRAGMA rekey and PRAGMA hexrekey are executed while the PRAGMA statement
+** is being prepared (SQLITE_FCNTL_PRAGMA). If the rekey has to use VACUUM,
+** the CREATE statements for the temporary vacuum database change its schema
+** cookie. Since SQLite 3.55.0 OP_SetCookie rejects this while db->pParse is
+** set ("cannot change the schema while another statement is being prepared").
+** The PRAGMA statement holds no schema objects, so the Parse object is hidden
+** during the rekey - but only if the PRAGMA is the outermost statement being
+** prepared. Otherwise the outer statement could hold schema pointers.
+**
+** Moving the rekey to the execution of the PRAGMA statement is not intended:
+** SQLITE_FCNTL_PRAGMA is the place where SQLite lets a VFS handle its own
+** pragmas. SQLite3MC hooks the call only to handle its pragmas also when no
+** database file (sqlite3_file*) is involved. The example VFS implementations
+** of SQLite (3.55.0) use SQLITE_FCNTL_PRAGMA only for VFS settings, never to
+** run SQL; therefore this situation is specific to SQLite3MC.
+*/
+static int
+mcRekeyFromPragma(sqlite3* db, const char* zDbName, const void* zKey, int nKey)
+{
+  int rc;
+  Parse* pParse = db->pParse;
+  if (pParse != NULL && pParse->pOuterParse != NULL)
+  {
+    sqlite3ErrorWithMsg(db, SQLITE_ERROR, "Rekeying failed. Another statement is being prepared.");
+    return SQLITE_ERROR;
+  }
+  db->pParse = NULL;
+  rc = sqlite3_rekey_v2(db, zDbName, zKey, nKey);
+  db->pParse = pParse;
+  return rc;
+}
+
+/*
 ** Functions called from patched SQLite version
 */
 
@@ -1756,7 +1789,7 @@ sqlite3mcFileControlPragma(sqlite3* db, const char* zDbName, int op, void* pArg)
     }
     else if (sqlite3StrICmp(pragmaName, "rekey") == 0)
     {
-      rc = sqlite3_rekey_v2(db, zDbName, pragmaValue, -1);
+      rc = mcRekeyFromPragma(db, zDbName, pragmaValue, -1);
       if (rc == SQLITE_OK)
       {
         ((char**)pArg)[0] = sqlite3_mprintf("ok");
@@ -1782,7 +1815,7 @@ sqlite3mcFileControlPragma(sqlite3* db, const char* zDbName, int op, void* pArg)
         if (zHexKey != NULL)
         {
           sqlite3mcConvertHex2Bin((const unsigned char*)pragmaValue, nValue, zHexKey);
-          rc = sqlite3_rekey_v2(db, zDbName, zHexKey, nValue / 2);
+          rc = mcRekeyFromPragma(db, zDbName, zHexKey, nValue / 2);
           sqlite3mcSecureZeroMemory(zHexKey, nValue / 2);
           sqlite3_free(zHexKey);
           if (rc == SQLITE_OK)
