@@ -416,6 +416,19 @@ int sqlite3_regexp_init(sqlite3* db, char** pzErrMsg, const sqlite3_api_routines
 #if defined(SQLITE_ENABLE_COMPRESS) || defined(SQLITE_ENABLE_SQLAR) || defined(SQLITE_ENABLE_ZIPFILE)
 
 #if SQLITE3MC_USE_MINIZ != 0
+/*
+** The miniz functions are only used internally. MINIZ_EXPORT is used for all
+** public miniz functions; it is defined as static here, so that they are not
+** exported: exported symbols would clash with identically named functions of
+** another copy of miniz in the same application.
+*/
+#ifndef MINIZ_EXPORT
+#if defined(__GNUC__) || defined(__clang__)
+#define MINIZ_EXPORT static __attribute__((unused))
+#else
+#define MINIZ_EXPORT static
+#endif
+#endif
 #include "miniz.c"
 #endif
 

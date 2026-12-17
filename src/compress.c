@@ -102,6 +102,16 @@ static void uncompressFunc(
     nOut = (nOut<<7) | (pIn[i]&0x7f);
     if( (pIn[i]&0x80)!=0 ){ i++; break; }
   }
+  /* Deflate expands data by a factor of at most 1032 (a 258-byte match
+  ** costs at least 2 bits). A size header that claims more than that
+  ** cannot come from compress(): return NULL, as for any other invalid
+  ** input, before allocating the output buffer. Without this check a
+  ** blob of a few bytes could make uncompress() allocate and fill a
+  ** buffer of up to the allocation limit, because miniz produces output
+  ** for some malformed streams without consuming input. */
+  if( (sqlite3_uint64)nOut > (sqlite3_uint64)(nIn-i)*1032 + 1032 ){
+    return;
+  }
   pOut = sqlite3_malloc64( (sqlite3_uint64)nOut+1 );
   if( pOut==0 ){
     sqlite3_result_error_nomem(context);
