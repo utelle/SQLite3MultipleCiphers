@@ -70,6 +70,9 @@
 #include "threadtest.c"
 #undef main
 
+#define main sqlite3mcTestMain_versioncheck
+#include "versionchecktest.c"
+#undef main
 #define main sqlite3mcTestMain_vfsstack
 #include "vfsstacktest.c"
 #undef main
@@ -100,6 +103,7 @@ static const TestSuiteEntry testSuiteEntries[] =
   { "crash",    sqlite3mcTestMain_crash,    "crash recovery" },
   { "vfsstack", sqlite3mcTestMain_vfsstack, "VFS stacking" },
   { "zeropage", sqlite3mcTestMain_zeropage, "pages of zeros" },
+  { "versioncheck", sqlite3mcTestMain_versioncheck, "version check of page 1" },
 };
 
 #define TESTSUITE_COUNT ((int) (sizeof(testSuiteEntries) / sizeof(testSuiteEntries[0])))
@@ -128,7 +132,7 @@ static void testSuiteUsage(const char* program)
   printf("Tests:\n");
   for (i = 0; i < TESTSUITE_COUNT; i++)
   {
-    printf("  %-10s %s\n", testSuiteEntries[i].name, testSuiteEntries[i].description);
+    printf("  %-12s %s\n", testSuiteEntries[i].name, testSuiteEntries[i].description);
   }
 }
 
@@ -208,9 +212,9 @@ static int testSuiteRunAll(void)
   for (i = 0; i < TESTSUITE_COUNT; i++)
   {
     if (results[i] == 0)
-      printf("  %-10s ok\n", testSuiteEntries[i].name);
+      printf("  %-12s ok\n", testSuiteEntries[i].name);
     else
-      printf("  %-10s FAILED (%d)\n", testSuiteEntries[i].name, results[i]);
+      printf("  %-12s FAILED (%d)\n", testSuiteEntries[i].name, results[i]);
   }
   printf("%d of %d tests failed\n", failed, TESTSUITE_COUNT);
   return failed != 0;

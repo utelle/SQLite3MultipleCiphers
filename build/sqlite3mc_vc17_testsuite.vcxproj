@@ -217,6 +217,9 @@
     <ClCompile Include="..\test\threadtest.c">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="..\test\versionchecktest.c">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="..\test\vfsstacktest.c">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>

@@ -180,7 +180,7 @@ testsuite_LDFLAGS = $(sqlite3shell_LDFLAGS)
 
 # The single tests as standalone programs, built only on request
 # (for example: make cryptotest).
-EXTRA_PROGRAMS = cryptotest tempfiletest oomtest rekeytest threadtest aestest crashtest vfsstacktest zeropagetest
+EXTRA_PROGRAMS = cryptotest tempfiletest oomtest rekeytest threadtest aestest crashtest vfsstacktest zeropagetest versionchecktest
 cryptotest_SOURCES = test/cryptotest.c
 cryptotest_CFLAGS = $(sqlite3shell_CFLAGS)
 cryptotest_LDADD = $(sqlite3shell_LDADD)
@@ -217,3 +217,7 @@ zeropagetest_SOURCES = test/zeropagetest.c
 zeropagetest_CFLAGS = $(sqlite3shell_CFLAGS)
 zeropagetest_LDADD = $(sqlite3shell_LDADD)
 zeropagetest_LDFLAGS = $(sqlite3shell_LDFLAGS)
+versionchecktest_SOURCES = test/versionchecktest.c
+versionchecktest_CFLAGS = $(sqlite3shell_CFLAGS)
+versionchecktest_LDADD = $(sqlite3shell_LDADD)
+versionchecktest_LDFLAGS = $(sqlite3shell_LDFLAGS)

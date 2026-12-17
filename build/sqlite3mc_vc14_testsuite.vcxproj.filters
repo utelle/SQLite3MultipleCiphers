@@ -30,6 +30,9 @@
     <ClCompile Include="..\test\threadtest.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\test\versionchecktest.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\test\vfsstacktest.c">
       <Filter>Source Files</Filter>
     </ClCompile>

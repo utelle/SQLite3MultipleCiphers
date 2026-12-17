@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Build: all test programs are combined in one program `testsuite` (`test/testsuite.c`, VS project `sqlite3mc_testsuite`), which compiles the library source only once. Usage: `testsuite <test> [args]` or `testsuite all`. The single tests can still be built standalone (autotools: `make cryptotest` etc.).
 - Release workflow: the Windows build compiles only the projects needed for the release packages (DLLs and shells), no test programs.
+- VFS: faster version check of page 1 in rollback journal mode ([#326](https://github.com/utelle/SQLite3MultipleCiphers/issues/326)). At the start of every read transaction SQLite reads 16 bytes of page 1 to detect changes by other connections; so far the VFS authenticated and decrypted the complete page 1 for this. For the cipher schemes with a random nonce in the reserved bytes of each page (`chacha20`, `sqlcipher`, `aes256gcm`, `ascon128`, `aegis`) the VFS now remembers the reserved bytes and the decrypted bytes and reads only the reserved bytes, as long as they are unchanged. New test `testsuite versioncheck`.
 
 ## [2.8.0] - 2026-12-10
 

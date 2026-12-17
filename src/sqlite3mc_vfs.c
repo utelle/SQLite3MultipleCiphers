@@ -23,6 +23,12 @@ typedef struct sqlite3mc_vfs sqlite3mc_vfs;
 typedef struct mcTempCipher mcTempCipher;
 
 /*
+** Maximum number of reserved bytes per page remembered for the version check
+** of page 1 (see mcReadVersionCheck); SQLite allows at most 255 reserved bytes
+*/
+#define MC_VERSION_TRAILER_MAX 256
+
+/*
 ** SQLite3 Multiple Ciphers file structure
 */
 
@@ -45,7 +51,15 @@ struct sqlite3mc_file
   mcTempCipher* tempCipher;    /* Cipher of a temporary file opened without a name */
   unsigned int nPagesTxnStart; /* Size of the database in pages at the start of the current */
                                /* write transaction (MC_PAGES_UNKNOWN if not known) */
+  /* Main database file: remembered values of the version check of page 1 (see mcReadVersionCheck) */
+  int verTrailerLen;           /* Length of the remembered reserved bytes, 0 = nothing remembered */
+  Codec* verCodec;             /* Codec used for the remembered values */
+  void* verCipher;             /* Read cipher used for the remembered values */
+  unsigned char verTrailer[MC_VERSION_TRAILER_MAX]; /* Raw reserved bytes of page 1 */
+  unsigned char verBytes[16];  /* Decrypted bytes 24..39 of page 1 */
 };
+
+static void mcVersionCheckReset(sqlite3mc_file* mcFile);
 
 /* Value of nPagesTxnStart if the database size at the start of the transaction is not known */
 #define MC_PAGES_UNKNOWN 0xFFFFFFFFu
@@ -950,6 +964,7 @@ SQLITE_PRIVATE void sqlite3mcSetCodec(sqlite3* db, const char* zDbName, const ch
     Codec* prevCodec = pDbMain->codec;
     Codec* msgCodec = (codec) ? codec : prevCodec;
     pDbMain->codec = codec;
+    mcVersionCheckReset(pDbMain);
     if (msgCodec)
     {
       /* Reset error state of pager */
@@ -1019,6 +1034,9 @@ static int mcVfsOpen(sqlite3_vfs* pVfs, const char* zName, sqlite3_file* pFile, 
   mcFile->openFlags = flags;
   mcFile->zFileName = zName;
   mcFile->codec = 0;
+  mcFile->verTrailerLen = 0;
+  mcFile->verCodec = 0;
+  mcFile->verCipher = 0;
   mcFile->nPagesTxnStart = MC_PAGES_UNKNOWN;
   mcFile->pMainDb = 0;
   mcFile->pMainNext = 0;
@@ -1230,6 +1248,7 @@ static int mcIoClose(sqlite3_file* pFile)
     sqlite3mcCodecFree(p->codec);
     p->codec = 0;
   }
+  mcVersionCheckReset(p);
   mcTempCipherFree(p->tempCipher);
   p->tempCipher = 0;
 
@@ -1309,6 +1328,152 @@ static int mcIsZeroPage(const unsigned char* data, int size)
 }
 
 /*
+** Version check of page 1
+** -----------------------
+** Whenever SQLite acquires a shared lock on the database file in rollback
+** journal mode (that is, at the start of every read transaction except the
+** very first one), it reads the 16 bytes at offset 24 of page 1 to find out
+** whether another connection changed the database. For an encrypted database
+** the VFS has to read, authenticate and decrypt the complete page 1 for this.
+**
+** For ciphers that store a nonce chosen at random for every write of a page
+** (or a random IV) together with the tag in the reserved bytes at the end of
+** the page, the reserved bytes of page 1 change with every write of page 1.
+** Therefore the VFS remembers the reserved bytes of page 1 together with the
+** decrypted bytes 24..39 after a successful version check. On the next version
+** check it reads only the reserved bytes; if they are unchanged, it returns
+** the remembered bytes without authenticating and decrypting the page again.
+** Otherwise page 1 is read and decrypted as before and the values are
+** remembered anew.
+**
+** Security: If the reserved bytes are unchanged, but other bytes of page 1
+** were modified (which only an attacker can achieve), SQLite is told that the
+** database did not change and keeps using its page cache, which holds
+** authenticated content. The same effect can be achieved by restoring an
+** older copy of the database file, which the ciphers cannot detect anyway.
+** As soon as page 1 itself is read again, the modification is detected by
+** the tag check as before. Modified reserved bytes always lead to the full
+** check.
+**
+** The remembered values are discarded whenever the database file is written
+** or truncated through this file handle, and whenever the codec changes.
+** They are bound to the codec and its read cipher, too.
+*/
+static void mcVersionCheckReset(sqlite3mc_file* mcFile)
+{
+  mcFile->verTrailerLen = 0;
+  mcFile->verCodec = 0;
+  mcFile->verCipher = 0;
+}
+
+/*
+** Returns the number of reserved bytes of page 1, if the read cipher of the
+** codec is a builtin cipher which stores a random nonce or IV in the reserved
+** bytes of every page; otherwise 0.
+*/
+static int mcVersionCheckTrailerLen(Codec* codec, int pageSize)
+{
+  int reserved;
+  DecryptPage_t decryptPage;
+  if (!sqlite3mcHasReadCipher(codec))
+  {
+    return 0;
+  }
+  /*
+  ** Identify the cipher by its function, not by its id or name: the ids of the
+  ** builtin ciphers depend on the build configuration, and the name of a
+  ** builtin cipher not included in the build could be used by a cipher
+  ** registered by the application.
+  */
+  decryptPage = globalCodecDescriptorTable[codec->m_readCipherType - 1].m_decryptPage;
+  if (0
+#if HAVE_CIPHER_CHACHA20
+      || decryptPage == mcChaCha20Descriptor.m_decryptPage
+#endif
+#if HAVE_CIPHER_SQLCIPHER
+      || decryptPage == mcSQLCipherDescriptor.m_decryptPage
+#endif
+#if HAVE_CIPHER_ASCON128
+      || decryptPage == mcAscon128Descriptor.m_decryptPage
+#endif
+#if HAVE_CIPHER_AEGIS
+      || decryptPage == mcAegisDescriptor.m_decryptPage
+#endif
+#if HAVE_CIPHER_AES256GCM
+      || decryptPage == mcAes256GcmDescriptor.m_decryptPage
+#endif
+     )
+  {
+    reserved = (codec->m_readReserved >= 0) ? codec->m_readReserved : codec->m_reserved;
+    /* At least 16 bytes of the reserved area are random (nonce or IV) */
+    if (reserved >= 16 && reserved <= MC_VERSION_TRAILER_MAX && reserved < pageSize)
+    {
+      return reserved;
+    }
+  }
+  return 0;
+}
+
+/*
+** Version check of page 1: read 16 bytes at offset 24
+*/
+static int mcReadVersionCheck(sqlite3_file* pFile, unsigned char* buffer, int pageSize)
+{
+  int rc;
+  sqlite3mc_file* mcFile = (sqlite3mc_file*) pFile;
+  Codec* codec = mcFile->codec;
+  unsigned char* pageBuffer;
+  unsigned char trailer[MC_VERSION_TRAILER_MAX];
+  int trailerLen = mcVersionCheckTrailerLen(codec, pageSize);
+
+  if (trailerLen > 0 && mcFile->verTrailerLen == trailerLen &&
+      mcFile->verCodec == codec && mcFile->verCipher == codec->m_readCipher)
+  {
+    rc = REALFILE(pFile)->pMethods->xRead(REALFILE(pFile), trailer, trailerLen, pageSize - trailerLen);
+    if (rc == SQLITE_OK && memcmp(trailer, mcFile->verTrailer, trailerLen) == 0)
+    {
+      memcpy(buffer, mcFile->verBytes, 16);
+      return SQLITE_OK;
+    }
+  }
+  mcVersionCheckReset(mcFile);
+
+  /*
+  ** Read, authenticate and decrypt page 1
+  */
+  pageBuffer = sqlite3mcGetPageBuffer(codec);
+  rc = REALFILE(pFile)->pMethods->xRead(REALFILE(pFile), pageBuffer, pageSize, 0);
+  if (rc != SQLITE_OK)
+  {
+    /* SQLite expects the unread remainder of the buffer to be zero-filled */
+    if (rc == SQLITE_IOERR_SHORT_READ)
+    {
+      memset(buffer, 0, 16);
+    }
+    return rc;
+  }
+  if (trailerLen > 0)
+  {
+    memcpy(trailer, pageBuffer + pageSize - trailerLen, trailerLen);
+  }
+  sqlite3mcCodec(codec, pageBuffer, 1, 3);
+  rc = sqlite3mcGetCodecLastError(codec);
+  if (rc == SQLITE_OK)
+  {
+    memcpy(buffer, pageBuffer + 24, 16);
+    if (trailerLen > 0)
+    {
+      memcpy(mcFile->verTrailer, trailer, trailerLen);
+      memcpy(mcFile->verBytes, buffer, 16);
+      mcFile->verCodec = codec;
+      mcFile->verCipher = codec->m_readCipher;
+      mcFile->verTrailerLen = trailerLen;
+    }
+  }
+  return rc;
+}
+
+/*
 ** Read operation on main database file
 */
 static int mcReadMainDb(sqlite3_file* pFile, void* buffer, int count, sqlite3_int64 offset, int shortRead)
@@ -1329,7 +1494,14 @@ static int mcReadMainDb(sqlite3_file* pFile, void* buffer, int count, sqlite3_in
     const int pageSize = sqlite3mcGetPageSize(mcFile->codec);
     const int deltaOffset = offset % pageSize;
     const int deltaCount = count % pageSize;
-    if (deltaOffset || deltaCount)
+    if (offset == 24 && count == 16)
+    {
+      /*
+      ** Version check of page 1
+      */
+      rc = mcReadVersionCheck(pFile, (unsigned char*) buffer, pageSize);
+    }
+    else if (deltaOffset || deltaCount)
     {
       /*
       ** Read partial page(s): process the requested range page by page
@@ -2105,6 +2277,7 @@ static int mcWriteMainDb(sqlite3_file* pFile, const void* buffer, int count, sql
   int rc = SQLITE_OK;
   sqlite3mc_file* mcFile = (sqlite3mc_file*) pFile;
 
+  mcVersionCheckReset(mcFile);
   if (mcFile->codec != 0 && sqlite3mcIsEncrypted(mcFile->codec))
   {
     const int pageSize = sqlite3mcGetPageSize(mcFile->codec);
@@ -2347,6 +2520,7 @@ static int mcIoTruncate(sqlite3_file* pFile, sqlite3_int64 size)
   {
     return mcTempTruncate(mcFile, size);
   }
+  mcVersionCheckReset(mcFile);
   return REALFILE(pFile)->pMethods->xTruncate(REALFILE(pFile), size);
 }
 
