@@ -57,6 +57,10 @@ struct sqlite3mc_file
   void* verCipher;             /* Read cipher used for the remembered values */
   unsigned char verTrailer[MC_VERSION_TRAILER_MAX]; /* Raw reserved bytes of page 1 */
   unsigned char verBytes[16];  /* Decrypted bytes 24..39 of page 1 */
+  int ckptCopy;                /* Main db: 1 between SQLITE_FCNTL_CKPT_START and _DONE, */
+                               /* if WAL frames are copied without decryption */
+  const void* ckptCopyBuffer;  /* Main db: buffer of the last WAL frame read without */
+                               /* decryption, not yet written (see mcCkptCopyStart) */
 };
 
 static void mcVersionCheckReset(sqlite3mc_file* mcFile);
@@ -1038,6 +1042,8 @@ static int mcVfsOpen(sqlite3_vfs* pVfs, const char* zName, sqlite3_file* pFile, 
   mcFile->verCodec = 0;
   mcFile->verCipher = 0;
   mcFile->nPagesTxnStart = MC_PAGES_UNKNOWN;
+  mcFile->ckptCopy = 0;
+  mcFile->ckptCopyBuffer = NULL;
   mcFile->pMainDb = 0;
   mcFile->pMainNext = 0;
   mcFile->pageNo = 0;
@@ -2157,6 +2163,54 @@ static int mcWalPageSize(sqlite3mc_file* mcFile)
   return mcFile->pageSize;
 }
 
+/*
+** Checkpoint without decryption and re-encryption
+**
+** A checkpoint copies the latest frame of each page from the WAL journal to
+** the database file: sqlite3OsRead() of the page from the WAL file, directly
+** followed by sqlite3OsWrite() of the same buffer to the database file at the
+** position of the page. Normally the frame is decrypted on reading
+** (mcReadWal) and encrypted again on writing (mcWriteMainDb).
+**
+** A frame is encrypted with the write cipher for its page number, exactly
+** like a page of the database file. As long as the read cipher equals the
+** write cipher (no rekey in progress, see sqlite3mcCanCopyCiphertext), the
+** frame is a valid encrypted page at its place in the database file and can
+** be copied unchanged. SQLite brackets the copy loop with the file controls
+** SQLITE_FCNTL_CKPT_START and SQLITE_FCNTL_CKPT_DONE on the database file.
+** In between:
+** - mcReadWal does not decrypt a page-sized frame read and remembers the
+**   buffer (ckptCopyBuffer); the page number from the frame header is not
+**   needed and not read.
+** - mcWriteMainDb writes a full page from exactly this buffer unchanged.
+**   Any other write while a frame is pending (a VFS above this one copied
+**   the data, for example) takes the safe way: decrypt a copy for the page
+**   number of the write, then encrypt it as usual. A page that does not
+**   decrypt makes the write fail, as before.
+**
+** Difference to the normal way: the authentication tag of a copied frame is
+** checked when the page is read from the database file, no longer during the
+** checkpoint. The checkpoint itself does not fail on a damaged frame.
+**
+** Compile with SQLITE3MC_OMIT_CHECKPOINT_COPY to disable.
+*/
+
+static void mcCkptCopyStart(sqlite3mc_file* mcFile)
+{
+#ifndef SQLITE3MC_OMIT_CHECKPOINT_COPY
+  mcFile->ckptCopy = (mcFile->codec != 0) && sqlite3mcCanCopyCiphertext(mcFile->codec);
+#else
+  mcFile->ckptCopy = 0;
+#endif
+  mcFile->ckptCopyBuffer = NULL;
+}
+
+static void mcCkptCopyDone(sqlite3mc_file* mcFile)
+{
+  mcFile->ckptCopy = 0;
+  mcFile->ckptCopyBuffer = NULL;
+}
+
 static int mcReadWal(sqlite3_file* pFile, const void* buffer, int count, sqlite3_int64 offset)
 {
   int rc = SQLITE_OK;
@@ -2185,6 +2239,17 @@ static int mcReadWal(sqlite3_file* pFile, const void* buffer, int count, sqlite3
         /* Whole WAL page, smaller than the assumed page size: page 1 of a format
         ** without a plaintext header, read before the real page size is known */
         decrypt = 2;
+      }
+    }
+    if (mcFile->pMainDb->ckptCopy)
+    {
+      /* Any WAL read ends a pending frame copy */
+      mcFile->pMainDb->ckptCopyBuffer = NULL;
+      if (decrypt == 1 && walPageSize == pageSize)
+      {
+        /* Checkpoint: keep the frame encrypted, mcWriteMainDb copies it unchanged */
+        mcFile->pMainDb->ckptCopyBuffer = buffer;
+        return SQLITE_OK;
       }
     }
     if (decrypt)
@@ -2312,6 +2377,43 @@ static int mcWriteMainDb(sqlite3_file* pFile, const void* buffer, int count, sql
       unsigned int pageNo = offset / pageSize + 1;
       unsigned int nPages = count / pageSize;
       unsigned int iPage;
+      unsigned char* plain = NULL;
+
+      if (mcFile->ckptCopyBuffer != NULL)
+      {
+        /*
+        ** Checkpoint: the frame was read from the WAL without decryption
+        ** (see mcCkptCopyStart)
+        */
+        const void* frame = mcFile->ckptCopyBuffer;
+        mcFile->ckptCopyBuffer = NULL;
+        if (frame == buffer && count == pageSize)
+        {
+          /* The frame is a valid encrypted page at this position: copy it */
+          return REALFILE(pFile)->pMethods->xWrite(REALFILE(pFile), buffer, pageSize, offset);
+        }
+        /*
+        ** Not the plain copy of the frame: the data are encrypted nevertheless.
+        ** Decrypt a copy, then encrypt it as usual.
+        */
+        plain = (unsigned char*) sqlite3_malloc(count);
+        if (plain == NULL)
+        {
+          return SQLITE_NOMEM;
+        }
+        memcpy(plain, buffer, count);
+        for (iPage = 0; iPage < nPages && rc == SQLITE_OK; ++iPage)
+        {
+          rc = sqlite3mcDecrypt(mcFile->codec, pageNo + iPage, plain + (sqlite3_int64) iPage * pageSize, pageSize);
+        }
+        if (rc != SQLITE_OK)
+        {
+          sqlite3_free(plain);
+          return rc;
+        }
+        data = (char*) plain;
+      }
+
       for (iPage = 0; iPage < nPages; ++iPage)
       {
         void* bufferEncrypted = sqlite3mcCodec(mcFile->codec, data, pageNo, 6);
@@ -2327,6 +2429,11 @@ static int mcWriteMainDb(sqlite3_file* pFile, const void* buffer, int count, sql
         data += pageSize;
         offset += pageSize;
         ++pageNo;
+      }
+      if (plain != NULL)
+      {
+        sqlite3mcSecureZeroMemory(plain, count);
+        sqlite3_free(plain);
       }
     }
   }
@@ -2592,6 +2699,18 @@ static int mcIoFileControl(sqlite3_file* pFile, int op, void* pArg)
       doReal = 0;
     }
     break;
+    case SQLITE_FCNTL_CKPT_START:
+      if (p->openFlags & SQLITE_OPEN_MAIN_DB)
+      {
+        mcCkptCopyStart(p);
+      }
+      break;
+    case SQLITE_FCNTL_CKPT_DONE:
+      if (p->openFlags & SQLITE_OPEN_MAIN_DB)
+      {
+        mcCkptCopyDone(p);
+      }
+      break;
     /*
 **  case SQLITE_FCNTL_PDB:
 **    {

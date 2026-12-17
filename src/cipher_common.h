@@ -235,6 +235,8 @@ SQLITE_PRIVATE int sqlite3mcGetReservedReadCipher(Codec* codec);
 
 SQLITE_PRIVATE int sqlite3mcGetReservedWriteCipher(Codec* codec);
 
+SQLITE_PRIVATE int sqlite3mcCanCopyCiphertext(Codec* codec);
+
 SQLITE_PRIVATE int sqlite3mcReservedEqual(Codec* codec);
 
 SQLITE_PRIVATE void sqlite3mcSetCodecLastError(Codec* codec, int error);

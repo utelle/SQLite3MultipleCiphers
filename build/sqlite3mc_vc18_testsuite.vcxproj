@@ -198,6 +198,9 @@
     <ClCompile Include="..\test\aestest.c">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="..\test\ckptcopytest.c">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="..\test\crashtest.c">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>

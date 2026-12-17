@@ -95,6 +95,10 @@ jobs:
       run: |
         ./testsuite versioncheck
 
+    - name: Checkpoint copy tests
+      run: |
+        ./testsuite ckptcopy
+
     - name: Tests with random values directly from the OS
       if: matrix.cc_compiler == 'gcc'
       run: |
@@ -111,6 +115,7 @@ jobs:
         ./testsuite vfsstack
         ./testsuite zeropage
         ./testsuite versioncheck
+        ./testsuite ckptcopy
 
   windows_clang_cl:
     # clang-cl defines both _MSC_VER and __SIZEOF_INT128__, a combination that

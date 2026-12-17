@@ -653,6 +653,30 @@ sqlite3mcGetReservedWriteCipher(Codec* codec)
   return reserved;
 }
 
+/*
+** Returns 1 if a page encrypted with the write cipher can be read with the
+** read cipher, that is, if ciphertext may be copied unchanged from the WAL
+** journal to the database file: both ciphers are present, no rekey is in
+** progress (read and write cipher then differ in key, scheme or reserved
+** bytes), the cipher schemes and the numbers of reserved bytes are equal.
+*/
+SQLITE_PRIVATE int
+sqlite3mcCanCopyCiphertext(Codec* codec)
+{
+  int readReserved, writeReserved;
+  if (codec == NULL || !codec->m_isEncrypted || codec->m_rekeyPending ||
+      !codec->m_hasReadCipher || !codec->m_hasWriteCipher ||
+      codec->m_readCipher == NULL || codec->m_writeCipher == NULL ||
+      codec->m_readCipherType != codec->m_writeCipherType)
+  {
+    return 0;
+  }
+  /* Same rule as in sqlite3mcEncrypt / sqlite3mcDecrypt */
+  readReserved  = (codec->m_readReserved >= 0)  ? codec->m_readReserved  : codec->m_reserved;
+  writeReserved = (codec->m_writeReserved >= 0) ? codec->m_writeReserved : codec->m_reserved;
+  return readReserved == writeReserved;
+}
+
 SQLITE_PRIVATE int
 sqlite3mcReservedEqual(Codec* codec)
 {

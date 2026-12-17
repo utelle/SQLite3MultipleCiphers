@@ -46,6 +46,10 @@
 #include "aestest.c"
 #undef main
 
+#define main sqlite3mcTestMain_ckptcopy
+#include "ckptcopytest.c"
+#undef main
+
 #define main sqlite3mcTestMain_crash
 #include "crashtest.c"
 #undef main
@@ -104,6 +108,7 @@ static const TestSuiteEntry testSuiteEntries[] =
   { "vfsstack", sqlite3mcTestMain_vfsstack, "VFS stacking" },
   { "zeropage", sqlite3mcTestMain_zeropage, "pages of zeros" },
   { "versioncheck", sqlite3mcTestMain_versioncheck, "version check of page 1" },
+  { "ckptcopy", sqlite3mcTestMain_ckptcopy, "checkpoint without re-encryption" },
 };
 
 #define TESTSUITE_COUNT ((int) (sizeof(testSuiteEntries) / sizeof(testSuiteEntries[0])))

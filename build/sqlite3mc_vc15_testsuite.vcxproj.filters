@@ -9,6 +9,9 @@
     <ClCompile Include="..\test\aestest.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\test\ckptcopytest.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\test\crashtest.c">
       <Filter>Source Files</Filter>
     </ClCompile>
