@@ -101,6 +101,21 @@
 ** y <- GHASH update of y with nblocks full 16-byte blocks (h: hash key);
 ** y and h are in the usual big-endian GCM representation.
 */
+#if defined(__GNUC__) || defined(__clang__)
+#  define AES_GCM_BSWAP64(x) __builtin_bswap64(x)
+#elif defined(_MSC_VER)
+#  include <stdlib.h>
+#  define AES_GCM_BSWAP64(x) _byteswap_uint64(x)
+#else
+static uint64_t aesGcmBswap64(uint64_t x)
+{
+  x = ((x & 0x00ff00ff00ff00ffULL) << 8)  | ((x >> 8)  & 0x00ff00ff00ff00ffULL);
+  x = ((x & 0x0000ffff0000ffffULL) << 16) | ((x >> 16) & 0x0000ffff0000ffffULL);
+  return (x << 32) | (x >> 32);
+}
+#  define AES_GCM_BSWAP64(x) aesGcmBswap64(x)
+#endif
+
 typedef void (*AesGhashFn)(unsigned char y[16], const unsigned char h[16],
                            const unsigned char* data, size_t nblocks);
 
@@ -382,10 +397,20 @@ static __m128i aesGhGfmul(__m128i a, __m128i b)
   return aesGhReduce256(lo, hi);
 }
 
+/*
+** Core of the GHASH and POLYVAL functions.
+** swapData != 0: data blocks in GCM byte order (GHASH), byte-reversed on load.
+** swapData == 0: data blocks in POLYVAL byte order. POLYVAL(H, X) equals
+**   GHASH(mulX_GHASH(ByteReverse(H)), ByteReverse(X)) (RFC 8452, appendix A).
+**   The byte reversal of X and the byte reversal on load cancel out, so the
+**   blocks are loaded unchanged.
+*/
 AES_GHASH_TARGET
-static void aesGhashPclmul(uint8_t y[16], const uint8_t h[16],
-                           const uint8_t *data, size_t nblocks)
+static void aesGhPclmulCore(uint8_t y[16], const uint8_t h[16],
+                            const uint8_t *data, size_t nblocks, int swapData)
 {
+#define AES_GH_LOAD(p) (swapData ? aesGhBswap128(_mm_loadu_si128((const __m128i *) (p))) \
+                            : _mm_loadu_si128((const __m128i *) (p)))
   __m128i h1 = aesGhBswap128(_mm_loadu_si128((const __m128i *) h));
   __m128i h2 = aesGhGfmul(h1, h1);
   __m128i h3 = aesGhGfmul(h2, h1);
@@ -395,10 +420,10 @@ static void aesGhashPclmul(uint8_t y[16], const uint8_t h[16],
   /* aggregated reduction: four blocks per reduction */
   while (nblocks >= 4)
   {
-    __m128i x0 = _mm_xor_si128(acc, aesGhBswap128(_mm_loadu_si128((const __m128i *) data)));
-    __m128i x1 = aesGhBswap128(_mm_loadu_si128((const __m128i *) (data + 16)));
-    __m128i x2 = aesGhBswap128(_mm_loadu_si128((const __m128i *) (data + 32)));
-    __m128i x3 = aesGhBswap128(_mm_loadu_si128((const __m128i *) (data + 48)));
+    __m128i x0 = _mm_xor_si128(acc, AES_GH_LOAD(data));
+    __m128i x1 = AES_GH_LOAD(data + 16);
+    __m128i x2 = AES_GH_LOAD(data + 32);
+    __m128i x3 = AES_GH_LOAD(data + 48);
     __m128i l, hh, sl, sh;
 
     aesGhClmul256(x0, h4, &sl, &sh);
@@ -418,11 +443,26 @@ static void aesGhashPclmul(uint8_t y[16], const uint8_t h[16],
   }
   while (nblocks--)
   {
-    __m128i x = _mm_xor_si128(acc, aesGhBswap128(_mm_loadu_si128((const __m128i *) data)));
+    __m128i x = _mm_xor_si128(acc, AES_GH_LOAD(data));
     acc = aesGhGfmul(x, h1);
     data += 16;
   }
   _mm_storeu_si128((__m128i *) y, aesGhBswap128(acc));
+}
+#undef AES_GH_LOAD
+
+AES_GHASH_TARGET
+static void aesGhashPclmul(uint8_t y[16], const uint8_t h[16],
+                           const uint8_t *data, size_t nblocks)
+{
+  aesGhPclmulCore(y, h, data, nblocks, 1);
+}
+
+AES_GHASH_TARGET
+static void aesPolyvalPclmul(uint8_t y[16], const uint8_t h[16],
+                             const uint8_t *data, size_t nblocks)
+{
+  aesGhPclmulCore(y, h, data, nblocks, 0);
 }
 
 #endif /* AES_GHASH_HAVE_PCLMUL */
@@ -519,9 +559,11 @@ static uint8x16_t aesGhPmullGfmul(uint8x16_t a, uint8x16_t b)
   return aesGhPmullReduce256(lo, hi);
 }
 
+/* Core of the GHASH and POLYVAL functions, see aesGhPclmulCore */
 AES_GHASH_TARGET_PMULL
-static void aesGhashPmull(uint8_t y[16], const uint8_t h[16], const uint8_t *data, size_t nblocks)
+static void aesGhPmullCore(uint8_t y[16], const uint8_t h[16], const uint8_t *data, size_t nblocks, int swapData)
 {
+#define AES_GH_LOAD(p) (swapData ? aesGhPmullBswap128(vld1q_u8(p)) : vld1q_u8(p))
   uint8x16_t h1 = aesGhPmullBswap128(vld1q_u8(h));
   uint8x16_t h2 = aesGhPmullGfmul(h1, h1);
   uint8x16_t h3 = aesGhPmullGfmul(h2, h1);
@@ -531,10 +573,10 @@ static void aesGhashPmull(uint8_t y[16], const uint8_t h[16], const uint8_t *dat
   /* aggregated reduction: four blocks per reduction */
   while (nblocks >= 4)
   {
-    uint8x16_t x0 = veorq_u8(acc, aesGhPmullBswap128(vld1q_u8(data)));
-    uint8x16_t x1 = aesGhPmullBswap128(vld1q_u8(data + 16));
-    uint8x16_t x2 = aesGhPmullBswap128(vld1q_u8(data + 32));
-    uint8x16_t x3 = aesGhPmullBswap128(vld1q_u8(data + 48));
+    uint8x16_t x0 = veorq_u8(acc, AES_GH_LOAD(data));
+    uint8x16_t x1 = AES_GH_LOAD(data + 16);
+    uint8x16_t x2 = AES_GH_LOAD(data + 32);
+    uint8x16_t x3 = AES_GH_LOAD(data + 48);
     uint8x16_t l, hh, sl, sh;
 
     aesGhPmullClmul256(x0, h4, &sl, &sh);
@@ -554,11 +596,24 @@ static void aesGhashPmull(uint8_t y[16], const uint8_t h[16], const uint8_t *dat
   }
   while (nblocks--)
   {
-    uint8x16_t x = veorq_u8(acc, aesGhPmullBswap128(vld1q_u8(data)));
+    uint8x16_t x = veorq_u8(acc, AES_GH_LOAD(data));
     acc = aesGhPmullGfmul(x, h1);
     data += 16;
   }
   vst1q_u8(y, aesGhPmullBswap128(acc));
+}
+#undef AES_GH_LOAD
+
+AES_GHASH_TARGET_PMULL
+static void aesGhashPmull(uint8_t y[16], const uint8_t h[16], const uint8_t *data, size_t nblocks)
+{
+  aesGhPmullCore(y, h, data, nblocks, 1);
+}
+
+AES_GHASH_TARGET_PMULL
+static void aesPolyvalPmull(uint8_t y[16], const uint8_t h[16], const uint8_t *data, size_t nblocks)
+{
+  aesGhPmullCore(y, h, data, nblocks, 0);
 }
 
 #endif /* AES_GHASH_HAVE_PMULL */
@@ -592,6 +647,25 @@ sqlite3mcAesGhashGet(int impl)
       return f ? f : aesGhashCtmul64;
     }
   }
+}
+
+/*
+** POLYVAL variant that takes the data blocks in POLYVAL byte order
+** (no byte reversal), for the given GHASH function; NULL if there is none.
+** Same arithmetic as the GHASH function: the selection (also by
+** sqlite3mcAesGhashSelect) stays effective for AES-GCM-SIV.
+*/
+static AesGhashFn
+aesPolyvalNative(AesGhashFn f)
+{
+#ifdef AES_GHASH_HAVE_PCLMUL
+  if (f == aesGhashPclmul) return aesPolyvalPclmul;
+#endif
+#ifdef AES_GHASH_HAVE_PMULL
+  if (f == aesGhashPmull) return aesPolyvalPmull;
+#endif
+  (void) f;
+  return NULL;
 }
 
 /*
@@ -669,7 +743,16 @@ aesGcmCtrXor(const AesCtx* aes, const unsigned char iv[12], const unsigned char*
     if (rc == SQLITE_OK)
     {
       n = (remain < nblk * 16) ? remain : nblk * 16;
-      for (i = 0; i < n; i++)
+      /* XOR word by word, the remainder byte by byte */
+      for (i = 0; i + 8 <= n; i += 8)
+      {
+        uint64_t a, b;
+        memcpy(&a, in + off + i, 8);
+        memcpy(&b, ks + i, 8);
+        a ^= b;
+        memcpy(out + off + i, &a, 8);
+      }
+      for (; i < n; i++)
       {
         out[off + i] = (unsigned char) (in[off + i] ^ ks[i]);
       }
@@ -1130,16 +1213,40 @@ aesPolyvalData(AesGhashFn f, unsigned char y[16], const unsigned char hg[16], co
   size_t rem = len % 16;
   size_t i;
   size_t j;
+  AesGhashFn pv = aesPolyvalNative(f);
+
+  if (pv != NULL)
+  {
+    /* Hardware variant: all full blocks in one call, without byte reversal */
+    if (nb > 0)
+    {
+      pv(y, hg, data, nb);
+      data += 16 * nb;
+    }
+    if (rem > 0)
+    {
+      unsigned char blk[16];
+      memset(blk, 0, sizeof(blk));
+      memcpy(blk, data, rem);
+      pv(y, hg, blk, 1);
+      sqlite3mcSecureZeroMemory(blk, sizeof(blk));
+    }
+    return;
+  }
 
   while (nb > 0)
   {
     size_t n = (nb > AES_GCMSIV_POLY_BLOCKS) ? AES_GCMSIV_POLY_BLOCKS : nb;
     for (j = 0; j < n; j++)
     {
-      for (i = 0; i < 16; i++)
-      {
-        buf[16 * j + i] = data[16 * j + 15 - i];
-      }
+      /* Reverse the 16 bytes of a block: swap the halves, byte-swap each half */
+      uint64_t lo, hi;
+      memcpy(&lo, data + 16 * j, 8);
+      memcpy(&hi, data + 16 * j + 8, 8);
+      lo = AES_GCM_BSWAP64(lo);
+      hi = AES_GCM_BSWAP64(hi);
+      memcpy(buf + 16 * j, &hi, 8);
+      memcpy(buf + 16 * j + 8, &lo, 8);
     }
     f(y, hg, buf, n);
     data += 16 * n;
@@ -1243,7 +1350,16 @@ aesGcmSivCtrXor(const AesCtx* aes, const unsigned char tag[16], const unsigned c
     if (rc == SQLITE_OK)
     {
       n = (remain < nblk * 16) ? remain : nblk * 16;
-      for (i = 0; i < n; i++)
+      /* XOR word by word, the remainder byte by byte */
+      for (i = 0; i + 8 <= n; i += 8)
+      {
+        uint64_t a, b;
+        memcpy(&a, in + off + i, 8);
+        memcpy(&b, ks + i, 8);
+        a ^= b;
+        memcpy(out + off + i, &a, 8);
+      }
+      for (; i < n; i++)
       {
         out[off + i] = (unsigned char) (in[off + i] ^ ks[i]);
       }
