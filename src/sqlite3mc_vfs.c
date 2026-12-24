@@ -174,7 +174,8 @@ struct mcTempCipher
                                /* Blocks left unreadable by a failed write */
   int nBroken;                 /* Entries used in aBroken */
   int allBroken;               /* More blocks were broken than aBroken can hold */
-  int tailStale;               /* Data of a failed write may still sit behind the end */
+  int tailStale;               /* Data of a failed write or discarded data may still sit */
+                               /* behind the end */
   uint8_t* buffer;             /* Work buffer for one block, allocated when the block size is
                                ** known; holds only ciphertext between calls, and SQLite uses a
                                ** file from one thread at a time */
@@ -564,6 +565,8 @@ static int mcTempTruncate(sqlite3mc_file* mcFile, sqlite3_int64 size)
   {
     rc = mcTempFillTail(mcFile, iBlock);
     if (rc != SQLITE_OK) return rc;
+    /* Old blocks behind the end must not become part of the file again */
+    if (pTemp->tailStale) mcTempDropTail(mcFile);
   }
   rc = REALFILE(mcFile)->pMethods->xTruncate(REALFILE(mcFile), physical);
   if (rc == SQLITE_OK)
@@ -573,6 +576,24 @@ static int mcTempTruncate(sqlite3mc_file* mcFile, sqlite3_int64 size)
     mcTempDropTail(mcFile);
   }
   return rc;
+}
+
+/*
+** Forget the content of a temporary file from the given size on, without
+** touching the file on disk. The blocks behind the new end keep their old
+** ciphertext, until they are written again with a new counter value, or until
+** mcTempDropTail removes them, because a write leaves a gap or the file grows.
+** The last block does not continue its keystream if a part of it was discarded,
+** since nTailUsed still counts the discarded bytes.
+*/
+static void mcTempDiscard(mcTempCipher* pTemp, sqlite3_int64 size)
+{
+  if (size < pTemp->size)
+  {
+    pTemp->size = size;
+    pTemp->tailStale = 1;
+    mcTempClearBrokenFrom(pTemp, (size + pTemp->blockSize - 1) / pTemp->blockSize);
+  }
 }
 
 /*
@@ -919,6 +940,30 @@ SQLITE_PRIVATE int sqlite3mcOpenTempJournal(sqlite3* pDb, sqlite3_file* pFile)
     }
   }
   return 0;
+}
+
+/*
+** SQLite reuses the sub-journal from the given offset on (see
+** sqlite3PagerSavepoint), but truncates it only if it is held in memory. An
+** encrypted file has to know which bytes are still in use, otherwise writing a
+** part of a block decrypts and re-encrypts the obsolete rest of the block.
+** Files that are not encrypted, or not handled directly by this VFS, are left
+** alone.
+*/
+SQLITE_PRIVATE void sqlite3mcDiscardTempFile(sqlite3_file* pFile, sqlite3_int64 size)
+{
+  if (pFile != NULL &&
+      (pFile->pMethods == &mcIoMethodsGlobal1 ||
+       pFile->pMethods == &mcIoMethodsGlobal2 ||
+       pFile->pMethods == &mcIoMethodsGlobal3 ||
+       pFile->pMethods == &mcIoMethodsGlobal4))
+  {
+    sqlite3mc_file* mcFile = (sqlite3mc_file*)pFile;
+    if (mcFile->tempCipher != NULL)
+    {
+      mcTempDiscard(mcFile->tempCipher, size);
+    }
+  }
 }
 
 SQLITE_PRIVATE int sqlite3mcIsBackupSupported(sqlite3* pSrc, const char* zSrc, sqlite3* pDest, const char* zDest)

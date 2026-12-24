@@ -23,6 +23,10 @@
 **
 ** In a build without the encryption of temporary files, only the model is
 ** checked.
+**
+** In addition SQL statements that use temporary files are run with and without
+** encryption. The VFS below counts the bytes on their way to the disk, so that
+** blocks which are written more often than necessary are noticed.
 */
 
 /* Built standalone, or as part of the combined test program testsuite.c,
@@ -52,7 +56,7 @@ static int chunkFile;                           /* the file was given a chunk si
 static int blockSize = MC_TEMP_BLOCK;           /* block size of the file under test */
 static sqlite3_file* file;                      /* the temporary file under test */
 static int encrypted;                           /* the build encrypts temporary files */
-static long nWrite, nRead, nTrunc, nShort, nWriteErrors, nReadErrors;
+static long nWrite, nRead, nTrunc, nDiscard, nShort, nWriteErrors, nReadErrors;
 
 /*
 ** Without encryption the size of a one byte file is reported as 0 (SQLite
@@ -128,17 +132,23 @@ static sqlite3_int64 firstStaleBlock = MAX_BLOCKS;
                                   /* from here on, cleaning up behind the end of the file may have failed */
 static long nWritesChecked, nAppendWrites;
 
-typedef struct SpyFile { sqlite3_file base; sqlite3_file* real; } SpyFile;
+/* Bytes that reached the disk, for statement journals [0] and other temporary journals (sorter files) [1] */
+static sqlite3_int64 spyBytesRead[2], spyBytesWritten[2];
+
+typedef struct SpyFile { sqlite3_file base; sqlite3_file* real; int kind; } SpyFile;
+#define KIND(f) (((SpyFile*) (f))->kind)
 #define REAL(f) (((SpyFile*) (f))->real)
 static int spyClose(sqlite3_file* f) { return REAL(f)->pMethods ? REAL(f)->pMethods->xClose(REAL(f)) : SQLITE_OK; }
 static int spyRead(sqlite3_file* f, void* b, int n, sqlite3_int64 o)
 {
+  if (KIND(f) >= 0) spyBytesRead[KIND(f)] += n;
   if (faultMode && tempfileRnd() % 80 == 0) { nFaultReads++; faultInjected = 1; return SQLITE_IOERR_READ; }
   return REAL(f)->pMethods->xRead(REAL(f), b, n, o);
 }
 static int spyWrite(sqlite3_file* f, const void* b, int n, sqlite3_int64 o)
 {
   int failed = faultMode && tempfileRnd() % 40 == 0;
+  if (KIND(f) >= 0) spyBytesWritten[KIND(f)] += n;
   if (nDiskWrite < MAX_DISK_WRITES && n <= MC_TEMP_HEADER + MAX_BLOCK_SIZE) { diskWrite[nDiskWrite].off = o; diskWrite[nDiskWrite].n = n; diskWrite[nDiskWrite].failed = failed; memcpy(diskWrite[nDiskWrite].data, b, n); nDiskWrite++; }
   else diskWriteOverflow = 1;
   if (failed)
@@ -170,6 +180,7 @@ static int spyOpen(sqlite3_vfs* v, sqlite3_filename name, sqlite3_file* f, int f
   int rc;
   (void) v;
   p->real = (sqlite3_file*) &p[1];
+  p->kind = (flags & SQLITE_OPEN_SUBJOURNAL) ? 0 : (flags & SQLITE_OPEN_TEMP_JOURNAL) ? 1 : -1;
   rc = realVfs->xOpen(realVfs, name, p->real, flags, outFlags);
   p->base.pMethods = (rc == SQLITE_OK && p->real->pMethods) ? &spyIo : NULL;
   return rc;
@@ -417,6 +428,142 @@ static int doTruncate(long op)
 }
 
 /*
+** Forget the end of the file, as SQLite does with a statement journal that is
+** written again from an earlier position. The old blocks stay on disk, but must
+** never be seen again, and their keystream must not be reused.
+*/
+static int doDiscard(long op)
+{
+  sqlite3_int64 size = modelSize > 0 ? (sqlite3_int64) (tempfileRnd() % (modelSize + 1)) : 0, fsz = -1, b;
+  int failures = 0;
+  nDiskWrite = 0; diskWriteOverflow = 0;
+  sqlite3mcDiscardTempFile(file, size);
+  if (nDiskWrite != 0) { printf("  op %ld: discard wrote to the disk\n", op); failures++; }
+  modelSize = size;
+  memset(undefined + size, 0, (size_t) (MAX_FILE_SIZE - size));
+  if (faultMode && size / blockSize < firstStaleBlock) firstStaleBlock = size / blockSize;  /* the cleanup behind the new end can fail later */
+  for (b = (size + blockSize - 1) / blockSize; b < MAX_BLOCKS; b++) blockFailed[b] = 0;
+
+  file->pMethods->xFileSize(file, &fsz);
+  if (!sizeIsPlausible(fsz)) { printf("  size %lld after discard, expected %lld\n", (long long) fsz, (long long) modelSize); failures++; }
+  nDiscard++;
+  return failures;
+}
+
+/*
+** Discarded blocks must read as zeros if a truncate makes the file larger
+** again. SQLite never does that with a temporary file, so the random operations
+** don't either.
+*/
+static int checkGrowAfterDiscard(sqlite3_vfs* vfs)
+{
+  sqlite3_file* f = (sqlite3_file*) sqlite3_malloc(vfs->szOsFile);
+  int outFlags, rc, k, failures = 0;
+  if (f == NULL) return 1;
+  memset(f, 0, vfs->szOsFile);
+  rc = vfs->xOpen(vfs, NULL, f, SQLITE_OPEN_SUBJOURNAL | SQLITE_OPEN_READWRITE |
+                  SQLITE_OPEN_CREATE | SQLITE_OPEN_EXCLUSIVE | SQLITE_OPEN_DELETEONCLOSE, &outFlags);
+  if (rc != SQLITE_OK) { printf("  open failed: %d\n", rc); sqlite3_free(f); return 1; }
+  memset(writeBuf, 0x5A, 3 * MC_TEMP_BLOCK);
+  rc = f->pMethods->xWrite(f, writeBuf, 3 * MC_TEMP_BLOCK, 0);
+  sqlite3mcDiscardTempFile(f, 100);
+  if (rc == SQLITE_OK) rc = f->pMethods->xTruncate(f, 3 * MC_TEMP_BLOCK);
+  if (rc == SQLITE_OK) rc = f->pMethods->xRead(f, readBuf, 3 * MC_TEMP_BLOCK, 0);
+  /* Blocks behind the end of the real file are reported as a short read, if at all */
+  if (rc != SQLITE_OK) { printf("  truncate to a larger size after a discard: rc %d\n", rc); failures++; }
+  for (k = 0; k < 3 * MC_TEMP_BLOCK && readBuf[k] == (k < 100 ? 0x5A : 0); k++) {}
+  if (k < 3 * MC_TEMP_BLOCK) { printf("  WRONG DATA WITHOUT ERROR: byte %d after discard and truncate to a larger size\n", k); failures++; }
+  f->pMethods->xClose(f);
+  sqlite3_free(f);
+  return failures;
+}
+
+/*
+** The remaining checks run SQL statements and compare the traffic of the
+** temporary files on disk with that of an unencrypted database. Encryption adds
+** 8 bytes per block, but must not write blocks again and again.
+*/
+static int sqlExec(sqlite3* db, const char* sql)
+{
+  char* msg = NULL;
+  int rc = sqlite3_exec(db, sql, NULL, NULL, &msg);
+  if (rc != SQLITE_OK) printf("  %s: %s\n", sql, msg ? msg : sqlite3_errstr(rc));
+  sqlite3_free(msg);
+  return rc != SQLITE_OK;
+}
+static sqlite3_int64 sqlInt(sqlite3* db, const char* sql)
+{
+  sqlite3_stmt* stmt = NULL;
+  sqlite3_int64 value = -1;
+  if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) == SQLITE_OK && sqlite3_step(stmt) == SQLITE_ROW) value = sqlite3_column_int64(stmt, 0);
+  else printf("  %s: %s\n", sql, sqlite3_errmsg(db));
+  sqlite3_finalize(stmt);
+  return value;
+}
+static sqlite3* sqlOpen(const char* name, int useKey, int pageSize)
+{
+  sqlite3* db = NULL;
+  char sql[200];
+  remove(name);
+  if (sqlite3_open(name, &db) != SQLITE_OK) { printf("  cannot open %s\n", name); sqlite3_close(db); return NULL; }
+  sqlite3_snprintf(sizeof(sql), sql, "%sPRAGMA page_size=%d; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE; PRAGMA threads=0;",
+                   useKey ? "PRAGMA key='temp'; " : "", pageSize);
+  if (sqlExec(db, sql)) { sqlite3_close(db); return NULL; }
+  if (!useKey)
+  {
+    /* Same number of reserved bytes per page as with the default cipher,
+    ** so that both databases have the same number of pages */
+    int nReserved = 32;
+    sqlite3_file_control(db, "main", SQLITE_FCNTL_RESERVE_BYTES, &nReserved);
+  }
+  return db;
+}
+static int compareTraffic(const char* what, int pageSize, sqlite3_int64 plain, sqlite3_int64 enc)
+{
+  printf("  %s, page size %d: %lld bytes written, %lld with encryption\n", what, pageSize, (long long) plain, (long long) enc);
+  if (plain == 0) { printf("  (not checked, temporary files are kept in memory)\n"); return 0; }
+  if (enc > plain + plain / 10) { printf("  %s, page size %d: encryption writes too much\n", what, pageSize); return 1; }
+  return 0;
+}
+
+/*
+** Statement journal on disk, written again from the start (or from the records
+** of an outer savepoint) by every batch of one transaction (issue #328)
+*/
+static int checkSubJournal(int pageSize, int savepoint)
+{
+  const char* name = "tempfiletest.db";
+  const char* batch = savepoint ? "SAVEPOINT b; UPDATE t SET v=v+3; RELEASE b;" : "UPDATE t SET v=v+3;";
+  sqlite3_int64 written[2] = { 0, 0 };
+  int useKey, i, failures = 0;
+  for (useKey = 0; useKey < 2; useKey++)
+  {
+    sqlite3* db = sqlOpen(name, useKey, pageSize);
+    if (db == NULL) return 1;
+    failures += sqlExec(db, "CREATE TABLE t(id INTEGER PRIMARY KEY, v INT CHECK(v>=0), b BLOB);"
+                            "WITH r(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM r WHERE i<256) INSERT INTO t SELECT i, i, randomblob(2500) FROM r;"
+                            "BEGIN; UPDATE t SET v=v+3;");
+    failures += sqlExec(db, batch);
+    spyBytesRead[0] = spyBytesWritten[0] = 0;
+    for (i = 0; i < 3; i++) failures += sqlExec(db, batch);
+    written[useKey] = spyBytesWritten[0];
+    if (spyBytesRead[0] != 0) { printf("  statement journal: %lld bytes read although nothing was rolled back\n", (long long) spyBytesRead[0]); failures++; }
+
+    /* Records of the outer savepoint must survive the reuse behind them */
+    failures += sqlExec(db, "SAVEPOINT o; UPDATE t SET v=v+1 WHERE id<100;"
+                            "SAVEPOINT i; UPDATE t SET v=v+1000; RELEASE i;"
+                            "SAVEPOINT i; UPDATE t SET v=v+7; ROLLBACK TO i; UPDATE t SET v=v+9; RELEASE i;"
+                            "UPDATE t SET v=v+1; ROLLBACK TO o; RELEASE o;");
+    if (sqlInt(db, "SELECT count(*) FROM t WHERE v<>id+15") != 0) { printf("  WRONG DATA after rollback to a savepoint\n"); failures++; }
+    failures += sqlExec(db, "COMMIT;");
+    if (sqlInt(db, "SELECT count(*) FROM pragma_integrity_check WHERE integrity_check='ok'") != 1) { printf("  integrity check failed\n"); failures++; }
+    sqlite3_close(db);
+  }
+  remove(name);
+  return failures + compareTraffic(savepoint ? "statement journal (savepoints)" : "statement journal (statements)", pageSize, written[0], written[1]);
+}
+
+/*
 ** A truncate of a file with a chunk size that is not a multiple of 8 can keep
 ** a part of the counter value in front of the next block. A block that a later
 ** write leaves out must still read as zeros. The random operations hardly ever
@@ -509,6 +656,12 @@ int main(int argc, char** argv)
     printf("  block size %d\n", blockSize);
     if (pageSize) { nDiskWrite = 0; failures += checkDiskWrites(-1); }
     failures += checkPartialCounter(realVfs);
+    failures += checkGrowAfterDiscard(realVfs);
+  }
+  for (i = 0; i < 2; i++)
+  {
+    failures += checkSubJournal(1024, (int) i);
+    failures += checkSubJournal(4096, (int) i);
   }
   for (i = 3; i < argc; i++)
   {
@@ -525,11 +678,12 @@ int main(int argc, char** argv)
     faultInjected = 0;
     if (op < 5) failures += doWrite(i);
     else if (op < 9) failures += doRead(i);
+    else if (encrypted && tempfileRnd() % 2) failures += doDiscard(i);
     else failures += doTruncate(i);
   }
   file->pMethods->xClose(file);
   sqlite3_free(file);
-  printf("  %ld operations: %ld writes, %ld reads (%ld beyond the end), %ld truncates\n", i, nWrite, nRead, nShort, nTrunc);
+  printf("  %ld operations: %ld writes, %ld reads (%ld beyond the end), %ld truncates, %ld discards\n", i, nWrite, nRead, nShort, nTrunc, nDiscard);
   if (faultMode)
     printf("  faults: %ld disk writes and %ld disk reads failed; %ld writes and %ld reads reported an error\n",
            nFaultWrites, nFaultReads, nWriteErrors, nReadErrors);
@@ -545,3 +699,4 @@ int main(int argc, char** argv)
 #undef MAX_BLOCK_SIZE
 #undef MAX_DISK_WRITES
 #undef REAL
+#undef KIND

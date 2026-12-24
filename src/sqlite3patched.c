@@ -14857,6 +14857,7 @@ SQLITE_PRIVATE void* sqlite3mcPagerCodec(PgHdrMC* pPg);
 typedef struct Pager PagerMC;
 SQLITE_PRIVATE int sqlite3mcOpenTempFile(PagerMC* pPager, sqlite3_file* pFile);
 SQLITE_PRIVATE int sqlite3mcOpenTempJournal(sqlite3* pDb, sqlite3_file* pFile);
+SQLITE_PRIVATE void sqlite3mcDiscardTempFile(sqlite3_file* pFile, sqlite3_int64 size);
 SQLITE_PRIVATE int sqlite3mcPagerHasCodec(PagerMC* pPager);
 SQLITE_PRIVATE void sqlite3mcInitMemoryMethods();
 SQLITE_PRIVATE int sqlite3mcIsBackupSupported(sqlite3*, const char*, sqlite3*, const char*);
@@ -67463,6 +67464,8 @@ SQLITE_PRIVATE int sqlite3PagerSavepoint(Pager *pPager, int op, int iSavepoint){
           rc = sqlite3OsTruncate(pPager->sjfd, sz);
           assert( rc==SQLITE_OK );
         }
+        /* An encrypted sub-journal on disk must know which part is still in use. */
+        sqlite3mcDiscardTempFile(pPager->sjfd, (pPager->pageSize+4)*(i64)pRel->iSubRec);
         pPager->nSubRec = pRel->iSubRec;
       }
     }
