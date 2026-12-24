@@ -564,6 +564,53 @@ static int checkSubJournal(int pageSize, int savepoint)
 }
 
 /*
+** Sort that needs an incremental merge, which reuses space in its file. The
+** sorter writes in units of the page size (issue #329)
+*/
+static int checkSorter(int pageSize)
+{
+  const char* name = "tempfiletest.db";
+  sqlite3_int64 written[2] = { 0, 0 };
+  int useKey, failures = 0;
+  for (useKey = 0; useKey < 2; useKey++)
+  {
+    sqlite3* db = sqlOpen(name, useKey, pageSize);
+    sqlite3_stmt* stmt = NULL;
+    int expected = 0;
+    if (db == NULL) return 1;
+    failures += sqlExec(db, "CREATE TABLE p(id INTEGER PRIMARY KEY, val BLOB);"
+                            "WITH r(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM r WHERE i<8192) INSERT INTO p SELECT i, randomblob(1024) FROM r;"
+                            "PRAGMA cache_size=64;");
+    spyBytesWritten[1] = 0;
+    if (sqlite3_prepare_v2(db, "SELECT (id*7919)%8192 AS k, val, id FROM p ORDER BY k", -1, &stmt, NULL) != SQLITE_OK)
+    {
+      printf("  %s\n", sqlite3_errmsg(db)); sqlite3_close(db); return failures + 1;
+    }
+    /* Read the original values through a second statement */
+    {
+      sqlite3_stmt* orig = NULL;
+      sqlite3_prepare_v2(db, "SELECT val FROM p WHERE id=?", -1, &orig, NULL);
+      while (sqlite3_step(stmt) == SQLITE_ROW)
+      {
+        int same;
+        sqlite3_bind_int64(orig, 1, sqlite3_column_int64(stmt, 2));
+        same = sqlite3_step(orig) == SQLITE_ROW && sqlite3_column_bytes(stmt, 1) == 1024 && sqlite3_column_bytes(orig, 0) == 1024 &&
+               memcmp(sqlite3_column_blob(stmt, 1), sqlite3_column_blob(orig, 0), 1024) == 0;
+        sqlite3_reset(orig);
+        if (sqlite3_column_int(stmt, 0) != expected || !same) { printf("  WRONG DATA in row %d of the sort\n", expected); failures++; break; }
+        expected++;
+      }
+      sqlite3_finalize(orig);
+    }
+    if (sqlite3_finalize(stmt) != SQLITE_OK || expected != 8192) { printf("  sort returned %d rows: %s\n", expected, sqlite3_errmsg(db)); failures++; }
+    written[useKey] = spyBytesWritten[1];
+    sqlite3_close(db);
+  }
+  remove(name);
+  return failures + compareTraffic("sorter", pageSize, written[0], written[1]);
+}
+
+/*
 ** A truncate of a file with a chunk size that is not a multiple of 8 can keep
 ** a part of the counter value in front of the next block. A block that a later
 ** write leaves out must still read as zeros. The random operations hardly ever
@@ -663,6 +710,9 @@ int main(int argc, char** argv)
     failures += checkSubJournal(1024, (int) i);
     failures += checkSubJournal(4096, (int) i);
   }
+  failures += checkSorter(512);
+  failures += checkSorter(1024);
+  failures += checkSorter(4096);
   for (i = 3; i < argc; i++)
   {
     if (strcmp(argv[i], "faults") == 0)

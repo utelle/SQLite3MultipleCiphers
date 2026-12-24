@@ -156,7 +156,7 @@ static int mcIoUnfetch(sqlite3_file* pFile, sqlite3_int64 iOfst, void* p);
 #define SQLITE3MC_ENCRYPT_TEMP_FILES 1
 #endif
 
-#define MC_TEMP_BLOCK 4096         /* Block size unless the database page size is known */
+#define MC_TEMP_BLOCK 4096         /* Block size unless the page size is known (databases) or smaller (sorter) */
 #define MC_TEMP_MAX_BLOCK 65536    /* Largest database page size SQLite supports */
 #define MC_TEMP_HEADER 8           /* Size of the counter in front of every block */
 #define MC_TEMP_MAX_BROKEN 8       /* Blocks whose failed write is remembered individually */
@@ -937,6 +937,15 @@ SQLITE_PRIVATE int sqlite3mcOpenTempJournal(sqlite3* pDb, sqlite3_file* pFile)
         mcTempCipherFree(mcFile->tempCipher);
         mcFile->tempCipher = 0;
       }
+    }
+    if (mcFile->tempCipher != NULL && mcFile->tempCipher->buffer == NULL &&
+        (mcFile->openFlags & SQLITE_OPEN_TEMP_JOURNAL) && pDb != NULL && pDb->aDb[0].pBt != NULL)
+    {
+      /* The sorter reads and writes its files in units of the page size of the
+      ** main database. With larger blocks every write into the used part of a
+      ** file would rewrite the rest of the block. */
+      int pageSize = sqlite3BtreeGetPageSize(pDb->aDb[0].pBt);
+      if (pageSize >= 512 && pageSize < MC_TEMP_BLOCK) mcFile->tempCipher->blockSize = pageSize;
     }
   }
   return 0;
