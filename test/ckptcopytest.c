@@ -18,6 +18,10 @@
 **   tamper    A changed byte in a WAL frame (ciphers with authentication) is
 **             detected: by the checkpoint or by the next read, never are
 **             wrong data returned.
+**   damage    A damaged WAL frame (ciphers with authentication) makes the
+**             checkpoint fail; it does not replace the good page in the
+**             database file, and the connection does not accept further
+**             transactions (they would get lost in the WAL recovery).
 **   plain     Unencrypted database in WAL mode: not affected.
 **
 ** Usage: ckptcopytest [cipher]
@@ -479,6 +483,62 @@ static void ckTestTamper(const CkCipher* c, int useShim)
   ckRemove(zName);
 }
 
+/* damage: a damaged frame must not replace the good page in the database file */
+static void ckTestDamage(const CkCipher* c, int pageSize, int useShim)
+{
+  const char* zName = "ckptcopytest.db";
+  const char* zVfs = useShim ? ckShimVfs.zName : NULL;
+  const char* zShim = useShim ? " shim" : "";
+  sqlite3* db = NULL;
+  sqlite3_uint64 digest = 0;
+  unsigned char* before;
+  unsigned char* after;
+  long nBefore, nAfter;
+  FILE* f;
+  int rc;
+
+  if (!c->authenticated) return;
+  ckRemove(zName);
+  rc = ckOpen(&db, zName, zVfs, c, 1, c->pageSizeFixed ? 0 : pageSize);
+  if (rc == SQLITE_OK) rc = ckFill(db, 600, 7);
+  if (rc == SQLITE_OK) rc = ckExec(db, "PRAGMA wal_checkpoint(TRUNCATE);");
+  if (rc == SQLITE_OK) digest = ckDigest(db);
+  before = ckReadFile(zName, &nBefore);
+  /* One frame in the WAL: the new version of one page */
+  if (rc == SQLITE_OK) rc = ckExec(db, "UPDATE t SET b=zeroblob(length(b)) WHERE id=1;");
+  CHECK(rc == SQLITE_OK && digest != 0 && before != NULL, "%s%s/%d damage%s: setup failed (%d)", c->name, c->config, pageSize, zShim, rc);
+
+  f = fopen("ckptcopytest.db-wal", "r+b");
+  CHECK(f != NULL, "%s%s/%d damage%s: no WAL file", c->name, c->config, pageSize, zShim);
+  if (f != NULL)
+  {
+    int ch;
+    fseek(f, 32 + 24 + 200, SEEK_SET);
+    ch = fgetc(f);
+    fseek(f, 32 + 24 + 200, SEEK_SET);
+    fputc(ch ^ 0x01, f);
+    fclose(f);
+  }
+
+  rc = ckExec(db, "PRAGMA wal_checkpoint(TRUNCATE);");
+  CHECK(rc != SQLITE_OK, "%s%s/%d damage%s: checkpoint does not fail", c->name, c->config, pageSize, zShim);
+  after = ckReadFile(zName, &nAfter);
+  CHECK(before != NULL && after != NULL && nBefore == nAfter && memcmp(before, after, nBefore) == 0,
+        "%s%s/%d damage%s: database file changed", c->name, c->config, pageSize, zShim);
+  free(before); free(after);
+  rc = ckExec(db, "INSERT INTO t VALUES(100000, 1, 'x');");
+  CHECK(rc != SQLITE_OK, "%s%s/%d damage%s: transaction accepted after the failed checkpoint", c->name, c->config, pageSize, zShim);
+  sqlite3_close(db);
+
+  /* The WAL recovery ignores the damaged frame: last good version */
+  db = NULL;
+  rc = ckOpen(&db, zName, zVfs, c, 1, 0);
+  CHECK(rc == SQLITE_OK && ckIntegrityOk(db) && ckDigest(db) == digest,
+        "%s%s/%d damage%s: last good version lost (%d)", c->name, c->config, pageSize, zShim, rc);
+  sqlite3_close(db);
+  ckRemove(zName);
+}
+
 /* plain: unencrypted database in WAL mode */
 static void ckTestPlain(void)
 {
@@ -521,6 +581,8 @@ int main(int argc, char** argv)
       if (c->pageSizeFixed && k > 0) break;
       ckTestCopy(c, ckPageSizes[k], 0);
       ckTestCopy(c, ckPageSizes[k], 1);
+      ckTestDamage(c, ckPageSizes[k], 0);
+      ckTestDamage(c, ckPageSizes[k], 1);
     }
     ckTestRekey(c, 0);
     ckTestRekey(c, 1);

@@ -2236,15 +2236,17 @@ static int mcWalPageSize(sqlite3mc_file* mcFile)
 ** - mcReadWal does not decrypt a page-sized frame read and remembers the
 **   buffer (ckptCopyBuffer); the page number from the frame header is not
 **   needed and not read.
-** - mcWriteMainDb writes a full page from exactly this buffer unchanged.
-**   Any other write while a frame is pending (a VFS above this one copied
+** - mcWriteMainDb verifies the frame on a decrypted copy (see
+**   mcCkptVerifyFrame), then writes a full page from exactly this buffer
+**   unchanged. Any other write while a frame is pending (a VFS above this one copied
 **   the data, for example) takes the safe way: decrypt a copy for the page
 **   number of the write, then encrypt it as usual. A page that does not
 **   decrypt makes the write fail, as before.
 **
-** Difference to the normal way: the authentication tag of a copied frame is
-** checked when the page is read from the database file, no longer during the
-** checkpoint. The checkpoint itself does not fail on a damaged frame.
+** As in the normal way, the checkpoint fails on a damaged frame, if the cipher
+** scheme has an authentication tag: the damaged frame must not replace the
+** page in the database file, which may be the last good copy. Only the
+** encryption is saved.
 **
 ** Compile with SQLITE3MC_OMIT_CHECKPOINT_COPY to disable.
 */
@@ -2261,8 +2263,37 @@ static void mcCkptCopyStart(sqlite3mc_file* mcFile)
 
 static void mcCkptCopyDone(sqlite3mc_file* mcFile)
 {
+  if (mcFile->ckptCopy && mcFile->codec != 0)
+  {
+    /* Remove the decrypted copy of the last frame (see mcCkptVerifyFrame) */
+    sqlite3mcSecureZeroMemory(sqlite3mcGetPageBuffer(mcFile->codec), sqlite3mcGetPageSize(mcFile->codec));
+  }
   mcFile->ckptCopy = 0;
   mcFile->ckptCopyBuffer = NULL;
+}
+
+/*
+** Checks an encrypted frame before it is copied into the database file at the
+** position of page pageNo. The frame itself is not changed.
+**
+** On failure sqlite3mcCodec also puts the pager into the error state, as in
+** the normal way. This is necessary: transactions committed after the damaged
+** frame would get lost, because the WAL recovery stops at this frame.
+**
+** Cipher schemes without reserved bytes have no authentication tag. For them
+** only page 1 is checked (plausibility of the database header).
+*/
+static int mcCkptVerifyFrame(Codec* codec, const void* frame, unsigned int pageNo, int pageSize)
+{
+  unsigned char* copy;
+  if (pageNo != 1 && sqlite3mcGetReservedReadCipher(codec) <= 0)
+  {
+    return SQLITE_OK;
+  }
+  copy = sqlite3mcGetPageBuffer(codec);
+  memcpy(copy, frame, pageSize);
+  sqlite3mcCodec(codec, copy, pageNo, 3);
+  return sqlite3mcGetCodecLastError(codec);
 }
 
 static int mcReadWal(sqlite3_file* pFile, const void* buffer, int count, sqlite3_int64 offset)
@@ -2443,7 +2474,12 @@ static int mcWriteMainDb(sqlite3_file* pFile, const void* buffer, int count, sql
         mcFile->ckptCopyBuffer = NULL;
         if (frame == buffer && count == pageSize)
         {
-          /* The frame is a valid encrypted page at this position: copy it */
+          /* If the frame is a valid encrypted page at this position: copy it */
+          rc = mcCkptVerifyFrame(mcFile->codec, buffer, pageNo, pageSize);
+          if (rc != SQLITE_OK)
+          {
+            return rc;
+          }
           return REALFILE(pFile)->pMethods->xWrite(REALFILE(pFile), buffer, pageSize, offset);
         }
         /*
@@ -2458,7 +2494,8 @@ static int mcWriteMainDb(sqlite3_file* pFile, const void* buffer, int count, sql
         memcpy(plain, buffer, count);
         for (iPage = 0; iPage < nPages && rc == SQLITE_OK; ++iPage)
         {
-          rc = sqlite3mcDecrypt(mcFile->codec, pageNo + iPage, plain + (sqlite3_int64) iPage * pageSize, pageSize);
+          sqlite3mcCodec(mcFile->codec, plain + (sqlite3_int64) iPage * pageSize, pageNo + iPage, 3);
+          rc = sqlite3mcGetCodecLastError(mcFile->codec);
         }
         if (rc != SQLITE_OK)
         {
