@@ -74133,11 +74133,11 @@ SQLITE_PRIVATE void sqlite3BtreeEnterAll(sqlite3 *db){
   /* As in the threadsafe build: set db->noSharedCache when no attached
   ** Btree is sharable, so that schema and table-lock checks are skipped */
   if( db->noSharedCache ) return;
-      if (p->pBt->pPager) p->pBt->pPager->mcDb = p->db;
   for(i=0; i<db->nDb; i++){
     Btree *p = db->aDb[i].pBt;
     if( p ){
       p->pBt->db = p->db;
+      if (p->pBt->pPager) p->pBt->pPager->mcDb = p->db;
       if( p->sharable ) skipOk = 0;
     }
   }
